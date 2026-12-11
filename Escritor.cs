@@ -11,6 +11,10 @@ internal static class Escritor
     const uint EventoFoco = 1280659764u;
     const uint EventoIntensidade = 1735948081u;
     const uint CampoLinhaFoco = 1916366157u;
+    const uint EventoFuncaoComBola = 2052018511u;
+    const uint EventoFuncaoSemBola = 1176516205u;
+    const uint CampoLinhaComBola = 1484020313u;
+    const uint CampoLinhaSemBola = 1177831020u;
 
     public static int Aplicar(Plano p)
     {
@@ -19,6 +23,16 @@ internal static class Escritor
         var interop = GameSubsystems.Get<GameInteropSubsystem>();
         int n = 0;
         if (p.Intensidade.HasValue && Enviar(interop, EventoIntensidade, alvo, p.Intensidade.Value.Linha, p.J.Nome + " intensidade")) n++;
+        if (p.LinhaComBola != null)
+        {
+            var dado = TrocarCampo(p.J.EstadoPosicao, CampoLinhaComBola, p.LinhaComBola);
+            if (dado != null && Enviar(interop, EventoFuncaoComBola, alvo, dado, p.J.Nome + " função com bola")) n++;
+        }
+        if (p.LinhaSemBola != null)
+        {
+            var dado = TrocarCampo(p.J.EstadoSemBola, CampoLinhaSemBola, p.LinhaSemBola);
+            if (dado != null && Enviar(interop, EventoFuncaoSemBola, alvo, dado, p.J.Nome + " função sem bola")) n++;
+        }
         if (p.Foco != null)
         {
             var dado = TrocarCampo(p.J.EstadoFoco, CampoLinhaFoco, p.Foco.Linha);

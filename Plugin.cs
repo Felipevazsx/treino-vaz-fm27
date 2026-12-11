@@ -17,12 +17,19 @@ internal sealed class Config
     public int IdadeMaxDupla = 23;
     public int CondicaoMinimaDupla = 90;
     public int CondicaoMinimaNormal = 75;
+    public bool MexerIntensidade = false;
+    public bool MexerFuncoes = false;
+    public bool Conversas = true, CriticarEvolucao = false, Semana = true;
+    public bool Automatico = true; public int IntervaloDias = 7;
+    public bool Promover = true, Afinar = true, Mentoria = true;
+    public double ElogiarAPartir = 7.5, CriticarAte = 6.5;
+    public int SubidasParaElogio = 3, QuedasParaCritica = 3;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "0.1.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.5.0")]
 public class Plugin : BasePlugin
 {
-    internal static ManualLogSource Log;
+    internal static new ManualLogSource Log;
     internal static Config Cfg = new();
     internal static string Pasta;
 
@@ -34,6 +41,24 @@ public class Plugin : BasePlugin
         Cfg.IdadeMaxDupla = Config.Bind("Intensidade", "IdadeMaximaDupla", 23, "Até esta idade, com risco baixo e boa condição, treina em Dupla Intensidade.").Value;
         Cfg.CondicaoMinimaDupla = Config.Bind("Intensidade", "CondicaoMinimaDupla", 90, "Condição física mínima (%) para Dupla Intensidade.").Value;
         Cfg.CondicaoMinimaNormal = Config.Bind("Intensidade", "CondicaoMinimaNormal", 75, "Abaixo desta condição (%) o jogador vai para Meia Intensidade.").Value;
+        Cfg.MexerIntensidade = Config.Bind("Intensidade", "GerirIntensidade", true, "Fisioterapeuta primeiro; jovens em forma em Dupla; cansados em Meia; veteranos (31+) em Normal. Limites afinados sozinhos.").Value;
+        Cfg.MexerFuncoes = Config.Bind("Funcoes", "TreinarFuncoesDaTatica", false, "Treina cada jogador na função (com e sem bola) que ele faz na tática ativa; reservas na função do lugar mais parecido.").Value;
+        Cfg.Conversas = Config.Bind("Conversas", "ElogiarECriticar", true, "No APLICAR, elogia/critica o treino de quem merece (nota de treino e evolução).").Value;
+        Cfg.CriticarEvolucao = Config.Bind("Conversas", "CriticarEvolucao", false, "Criticar quem tem muitos atributos caindo no relatório (desligado: a lista de quedas do jogo veio exagerada).").Value;
+        Cfg.Semana = Config.Bind("Semana", "MontarSemana", true, "No APLICAR, monta a semana de treino da equipa principal (evolução + área tática mais fraca).").Value;
+        Cfg.Automatico = Config.Bind("Automatico", "Ligado", true, "Roda sozinho com o jogo: a cada IntervaloDias de jogo lê tudo e APLICA (focos, conversas, semana) sem perguntar. Relatório em auto-log.txt.").Value;
+        Cfg.IntervaloDias = Config.Bind("Automatico", "IntervaloDias", 7, "Dias de jogo entre ciclos automáticos.").Value;
+        Memoria.DiasParaAvaliar = Config.Bind("Automatico", "DiasParaAvaliarFoco", 42, "Se um foco dura isto (dias de jogo) sem subir os atributos que treina, troca para o próximo melhor.").Value;
+        Memoria.DiasBloqueio = Config.Bind("Automatico", "DiasBloqueioFoco", 56, "Dias em que um foco que não rendeu fica fora de escolha para esse jogador.").Value;
+        Cfg.Promover = Config.Bind("Evolucao", "TreinarComAEquipaPrincipal", true, "Manda os melhores do Sub-20 (nota alta) treinar com os mais velhos — no máximo 2 por ciclo.").Value;
+        Cfg.Mentoria = Config.Bind("Evolucao", "GruposDeMentoria", true, "Cria/renova grupos de mentoria \"Vaz ...\" na equipa principal (veteranos determinados + jovens de potencial). Os teus grupos ficam intactos.").Value;
+        TreinoVaz.Mentoria.DiasEntreMudancas = Config.Bind("Evolucao", "DiasEntreMudancasMentoria", 56, "Dias de jogo mínimos entre renovações dos grupos de mentoria.").Value;
+        Cfg.Afinar = Config.Bind("Evolucao", "AprenderSozinho", true, "A cada ciclo compara com o anterior e afina os limites (elogio, crítica, dupla, promoção, pesos de foco). Guarda em afinacao.txt.").Value;
+        Cfg.ElogiarAPartir = Config.Bind("Conversas", "ElogiarNotaAPartirDe", 7.5, "Nota de treino a partir da qual elogia.").Value;
+        Cfg.CriticarAte = Config.Bind("Conversas", "CriticarNotaAte", 6.5, "Nota de treino até a qual critica.").Value;
+        Cfg.SubidasParaElogio = Config.Bind("Conversas", "AtributosSubindoParaElogio", 3, "Atributos subindo no relatório para elogiar a evolução.").Value;
+        Cfg.QuedasParaCritica = Config.Bind("Conversas", "AtributosCaindoParaCritica", 3, "Atributos caindo no relatório para criticar a evolução.").Value;
+        if (Cfg.Afinar) { Afinador.Carregar(Cfg); Experimentador.Carregar(); }
         ClassInjector.RegisterTypeInIl2Cpp<Painel>();
         AddComponent<Painel>();
         Log.LogInfo("[Treino] Treino Vaz carregado. Botão no canto inferior esquerdo (ou F8).");
@@ -44,104 +69,450 @@ public class Painel : MonoBehaviour
 {
     public Painel(IntPtr p) : base(p) { }
 
-    bool aberto, ocupado;
+    bool aberto, ocupado, simulou;
     string status = "Pronto.";
     readonly List<string> relatorio = new();
-    Vector2 rolagem;
+
     List<Equipe> equipes;
+
+    float proximaChecagem, proximoPulso;
+    bool erroUpdate;
 
     void Update()
     {
-        Dados.Tick();
+        try
+        {
+            Dados.Tick();
+            float t = Time.unscaledTime;
+            if (t >= proximoPulso) { proximoPulso = t + 60f; Plugin.Log.LogInfo($"[Treino] pulso: aberto={aberto} ocupado={ocupado} status={status}"); }
+            // Comando por arquivo: BepInEx\TreinoVaz\comando.txt com "simular", "aplicar" ou "diagnostico".
+            if (t >= proximaChecagem)
+            {
+                proximaChecagem = t + 1f;
+                string arq = Path.Combine(Plugin.Pasta, "comando.txt");
+                if (File.Exists(arq))
+                {
+                    string cmd = File.ReadAllText(arq).Trim().ToLowerInvariant();
+                    File.Delete(arq);
+                    Plugin.Log.LogInfo("[Treino] comando por arquivo: " + cmd);
+                    if (ocupado) Plugin.Log.LogInfo("[Treino] ocupado, comando ignorado");
+                    else if (cmd.StartsWith("aplic")) { if (simulou) Rodar(aplicar: true); else Plugin.Log.LogInfo("[Treino] aplicar recusado: rode simular antes"); }
+                    else if (cmd.StartsWith("simul")) Rodar(aplicar: false);
+                    else if (cmd.StartsWith("diag")) Diagnostico();
+                    else if (cmd.StartsWith("funcoes"))
+                    {
+                        ocupado = true; status = "Diagnóstico de funções...";
+                        ComEquipes(l => { var eq = l.FirstOrDefault(x => x.Principal) ?? l.FirstOrDefault(); if (eq == null) { Fim("sem equipa"); return; } Funcoes.Diagnosticar(eq, 6, Fim); });
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            if (!erroUpdate) { erroUpdate = true; Plugin.Log.LogError("[Treino] update: " + e); }
+        }
         try { if (Input.GetKeyDown(KeyCode.F8)) aberto = !aberto; } catch { }
+        try { Automatico(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] automático: " + e.Message); }
+        // Fechar pelo rato diretamente (o jogo às vezes engole o clique do botão do IMGUI)
+        try
+        {
+            if (aberto && Input.GetMouseButtonDown(0))
+            {
+                var m = Input.mousePosition;
+                var pos = new Vector2(m.x, Screen.height - m.y);
+                if (rectFechar.Contains(pos) || rectX.Contains(pos)) { aberto = false; Plugin.Log.LogInfo("[Treino] painel fechado"); }
+            }
+        }
+        catch { }
     }
 
+    Rect rectFechar, rectX;
+
+    // ---------------- aviso no ecrã (por cima de tudo, mesmo com o painel fechado) ----------------
+    const float SegundosAviso = 10f;
+    float inicioEm, fimAvisoAte;
+    bool trabalhando;            // execução que mexe no jogo (aplicar + verificação)
+    float pct; string fase = "";
+    int equipaAtual, equipasTotal = 1, conversasFeitas, conversasTotal;
+    string resumoFinal = "";
+
+    float ultimoProgresso; int ultimoN = -1;
+    void Progresso(string f, float p) { fase = f; pct = Math.Clamp(p, pct, 100f); ultimoProgresso = Time.unscaledTime; }
+
+    void DesenharAviso()
+    {
+        float t = Time.unscaledTime;
+        string titulo, linha2; float barra;
+        if (inicioEm > 0) { int s = (int)Math.Ceiling(inicioEm - t); titulo = $"TREINO VAZ começa em {Math.Max(0, s)}s — larga o rato e NÃO cliques no jogo"; linha2 = "Vou ler os jogadores, ajustar o treino, falar com eles e gravar a semana."; barra = -1; }
+        else if (trabalhando)
+        {
+            if (Leitor.ProgN != ultimoN) { ultimoN = Leitor.ProgN; ultimoProgresso = t; }
+            if (t - ultimoProgresso > 180f)
+            { trabalhando = false; fimAvisoAte = t + 20f; resumoFinal = "parou a meio (3 min sem avançar) — já podes jogar; diz ao Claude para ver o log."; return; }
+            if (Leitor.ProgT > 0 && fase.StartsWith("A ler")) pct = Math.Max(pct, BaseLeitura + LarguraLeitura * (equipaAtual + Leitor.ProgN / (float)Leitor.ProgT) / Math.Max(1, equipasTotal));
+            titulo = $"TREINO VAZ a trabalhar — {pct:0}%  —  NÃO cliques no jogo";
+            linha2 = fase; barra = pct;
+        }
+        else if (t < fimAvisoAte) { titulo = "TREINO VAZ terminou — podes jogar à vontade"; linha2 = resumoFinal; barra = 100; }
+        else return;
+
+        float w = Math.Min(760, Screen.width - 40), h = barra >= 0 ? 92 : 70, x = (Screen.width - w) / 2, y = 12;
+        GUI.Box(new Rect(x, y, w, h), ""); GUI.Box(new Rect(x, y, w, h), ""); GUI.Box(new Rect(x, y, w, h), "");
+        GUI.Label(new Rect(x + 14, y + 8, w - 28, 24), titulo);
+        GUI.Label(new Rect(x + 14, y + 32, w - 28, 24), linha2);
+        if (barra >= 0)
+        {
+            int n = 50, cheios = (int)Math.Round(barra / 100f * n);
+            GUI.Label(new Rect(x + 14, y + 58, w - 28, 24), "[" + new string('█', cheios) + new string('·', n - cheios) + $"]  {barra:0}%");
+        }
+    }
+
+    float BaseLeitura => verificando ? 85f : 3f;
+    float LarguraLeitura => verificando ? 14f : 57f;
+
+    // ---------------- modo automático ----------------
+    float proximaData;
+    bool lendoData, cicloAuto, verificando, semanaGuardada, emCiclo;
+    float ocupadoDesde; string statusVisto = "";
+
+    /// Se uma execução ficar 5 minutos sem mudar de estado, destrava (uma leitura do jogo que nunca respondeu).
+    void Vigia()
+    {
+        float t = Time.unscaledTime;
+        if (!ocupado && !emCiclo) { ocupadoDesde = t; return; }
+        string marca = status + "|" + Leitor.ProgN + "|" + conversasFeitas + "|" + inicioEm;
+        if (marca != statusVisto) { statusVisto = marca; ocupadoDesde = t; return; }
+        if (t - ocupadoDesde < 300f) return;
+        Plugin.Log.LogWarning($"[Treino] vigia: 5 min parado em \"{status}\" — destravado; o ciclo será repetido no próximo dia de jogo.");
+        try { File.AppendAllLines(Path.Combine(Plugin.Pasta, "auto-log.txt"), new[] { $"===== {DateTime.Now:yyyy-MM-dd HH:mm} VIGIA: execução parada 5 min em \"{status}\" — destravada" }); } catch { }
+        ocupado = false; emCiclo = false; verificando = false; cicloAuto = false; trabalhando = false; inicioEm = 0;
+        fimAvisoAte = t + 15f; resumoFinal = "o Treino Vaz parou a meio e destravou-se — podes jogar; repete no próximo dia.";
+        ocupadoDesde = t;
+    }
+    List<string> relatorioGuardado = new();
+    int ultimaDataVista, ultimoCiclo = -1;
+    string ArqAuto => Path.Combine(Plugin.Pasta, "auto-estado.txt");
+
+    void Automatico()
+    {
+        Vigia();
+        if (!Plugin.Cfg.Automatico || ocupado || emCiclo || lendoData) return;
+        float t = Time.unscaledTime;
+        if (t < proximaData) return;
+        proximaData = t + 15f;
+        if (ultimoCiclo < 0) { ultimoCiclo = 0; try { if (File.Exists(ArqAuto)) int.TryParse(File.ReadAllText(ArqAuto).Trim(), out ultimoCiclo); } catch { } }
+        lendoData = true;
+        Semana.LerHoje(d =>
+        {
+            lendoData = false;
+            if (!d.HasValue || ocupado || emCiclo || d.Value.Year < 2000) return;   // menu/carregamento devolve 01/01/1900
+            int hoje = d.Value.DayNumber;
+            if (hoje == ultimaDataVista) return;          // só age quando o dia do jogo muda (ou no arranque)
+            bool primeiraVez = ultimaDataVista == 0;
+            ultimaDataVista = hoje;
+            bool vence = ultimoCiclo == 0 || hoje < ultimoCiclo || hoje - ultimoCiclo >= Plugin.Cfg.IntervaloDias;
+            if (!vence) { status = $"Automático: próximo ciclo em {Plugin.Cfg.IntervaloDias - (hoje - ultimoCiclo)} dia(s) de jogo."; return; }
+            // no arranque espera um pouco para o save assentar
+            Dados.Depois(primeiraVez ? 10f : 0f, () =>
+            {
+                if (ocupado || emCiclo) return;
+                emCiclo = true;                                   // do aviso até ao fim da verificação nada mais arranca
+                inicioEm = Time.unscaledTime + SegundosAviso;
+                Plugin.Log.LogInfo($"[Treino] aviso: ciclo automático começa em {SegundosAviso}s");
+                Dados.Depois(SegundosAviso, () =>
+                {
+                    inicioEm = 0;
+                    if (ocupado) { emCiclo = false; return; }
+                    Plugin.Log.LogInfo($"[Treino] ciclo automático ({d.Value:dd/MM/yyyy})");
+                    cicloAuto = true;
+                    Memoria.Hoje = hoje;
+                    Rodar(aplicar: true);
+                });
+            });
+        });
+    }
+
+    void FimDoCicloAuto(bool semanaFeita)
+    {
+        cicloAuto = false;
+        Memoria.Salvar();
+        try
+        {
+            var cab = $"===== Ciclo automático {DateTime.Now:yyyy-MM-dd HH:mm} — dia do jogo {DateOnly.FromDayNumber(ultimaDataVista):dd/MM/yyyy}";
+            File.AppendAllLines(Path.Combine(Plugin.Pasta, "auto-log.txt"), new[] { cab }.Concat(relatorio).Append(""), new UTF8Encoding(false));
+        }
+        catch { }
+        if (semanaFeita) { ultimoCiclo = ultimaDataVista; try { File.WriteAllText(ArqAuto, ultimoCiclo.ToString()); } catch { } }
+        else status += " (semana ficou para o próximo dia: hoje há jogo ou o calendário não abriu)";
+    }
+
+    int topo; // primeira linha do relatório visível
+    bool erroGui;
+
+    // Só GUI.* com retângulos fixos: o FM27 removeu o GUILayout da compilação.
     void OnGUI()
+    {
+        try { DesenharAviso(); } catch { }
+        try { Desenhar(); }
+        catch (Exception e)
+        {
+            if (!erroGui) { erroGui = true; Plugin.Log.LogError("[Treino] painel: " + e); }
+        }
+    }
+
+    void Desenhar()
     {
         if (!aberto)
         {
-            if (GUI.Button(new Rect(8, Screen.height - 40, 130, 30), "⚽ Treino Vaz")) aberto = true;
+            if (GUI.Button(new Rect(8, Screen.height - 40, 130, 30), "Treino Vaz")) aberto = true;
             return;
         }
-        float w = 620, h = Math.Min(640, Screen.height - 80);
-        GUI.Box(new Rect(8, Screen.height - h - 8, w, h), "");
-        GUILayout.BeginArea(new Rect(18, Screen.height - h + 2, w - 20, h - 20));
-        GUILayout.Label("<b><size=16>TREINO VAZ</size></b>  — treino individual automático");
-        GUILayout.Label(status);
+        float w = 680, h = Math.Min(620, Screen.height - 80);
+        float x = 8, y = Screen.height - h - 8;
+        GUI.Box(new Rect(x, y, w, h), "");
+        GUI.Box(new Rect(x, y, w, h), "");
+        float cx = x + 12, cy = y + 10, cw = w - 24;
+        GUI.Label(new Rect(cx, cy, cw - 50, 24), Plugin.Cfg.Automatico ? "TREINO VAZ  -  AUTOMATICO LIGADO" : "TREINO VAZ  -  manual");
+        rectX = new Rect(x + w - 40, y + 6, 32, 26);
+        if (GUI.Button(rectX, "X")) aberto = false;
+        cy += 24;
+        GUI.Label(new Rect(cx, cy, cw, 40), status); cy += 40;
         GUI.enabled = !ocupado;
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button("✨ APLICAR TREINO (todas as equipes)", GUILayout.Height(36))) Rodar(aplicar: true);
-        if (GUILayout.Button("Simular", GUILayout.Height(36), GUILayout.Width(90))) Rodar(aplicar: false);
-        GUILayout.EndHorizontal();
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Diagnóstico (para o Claude)")) Diagnostico();
-        if (GUILayout.Button("Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
-        if (GUILayout.Button("Fechar", GUILayout.Width(70))) aberto = false;
-        GUILayout.EndHorizontal();
+        bool antes = GUI.enabled;
+        GUI.enabled = antes && simulou;
+        if (GUI.Button(new Rect(cx, cy, cw - 110, 36), simulou ? "APLICAR TREINO (o que a simulacao mostrou)" : "APLICAR (rode Simular antes)")) Rodar(aplicar: true);
+        GUI.enabled = antes;
+        if (GUI.Button(new Rect(cx + cw - 100, cy, 100, 36), "Simular")) Rodar(aplicar: false);
+        cy += 42;
+        if (GUI.Button(new Rect(cx, cy, 240, 28), "Diagnostico (para o Claude)")) Diagnostico();
+        if (GUI.Button(new Rect(cx + 250, cy, 140, 28), "Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
         GUI.enabled = true;
-        rolagem = GUILayout.BeginScrollView(rolagem);
-        foreach (var l in relatorio) GUILayout.Label(l);
-        GUILayout.EndScrollView();
-        GUILayout.EndArea();
+        rectFechar = new Rect(cx + cw - 90, cy, 90, 28);
+        if (GUI.Button(rectFechar, "Fechar")) aberto = false;
+        cy += 36;
+        // relatório com setas em vez de barra de rolagem
+        float alturaLinha = 20;
+        int cabem = Math.Max(1, (int)((y + h - cy - 40) / alturaLinha));
+        topo = Math.Clamp(topo, 0, Math.Max(0, relatorio.Count - cabem));
+        for (int i = 0; i < cabem && topo + i < relatorio.Count; i++)
+            GUI.Label(new Rect(cx, cy + i * alturaLinha, cw, alturaLinha), relatorio[topo + i]);
+        float by = y + h - 34;
+        if (GUI.Button(new Rect(cx, by, 60, 26), "^")) topo -= cabem;
+        if (GUI.Button(new Rect(cx + 66, by, 60, 26), "v")) topo += cabem;
+        GUI.Label(new Rect(cx + 136, by + 4, 300, 22), relatorio.Count == 0 ? "" : $"linhas {topo + 1}-{Math.Min(relatorio.Count, topo + cabem)} de {relatorio.Count}");
     }
 
     void ComEquipes(Action<List<Equipe>> entao)
     {
-        Leitor.Equipes(l => { equipes = l; entao(l); });
+        Leitor.Equipes(l => { equipes = l; Plugin.Log.LogInfo($"[Treino] equipes: {string.Join(", ", l.Select(q => q.Nome + (q.Principal ? "*" : "")))}"); entao(l); });
     }
 
     void Rodar(bool aplicar)
     {
+        Plugin.Log.LogInfo($"[Treino] Rodar aplicar={aplicar}");
         ocupado = true; relatorio.Clear();
-        status = "Lendo equipes...";
+        status = (verificando ? "[verificação] " : cicloAuto ? "[auto] " : "") + "Lendo equipes...";
+        if (!verificando) { Auditor.Comecar(); Auditor.Esperado.Clear(); }
+        if (aplicar && !verificando) { emCiclo = true; trabalhando = true; pct = 0; conversasFeitas = 0; conversasTotal = 0; Progresso("A ler as equipas...", 1); }
+        if (verificando) Progresso("A confirmar no jogo que cada mudança pegou...", 85);
+        var pendentes = new List<string>();
+        bool semanaOk = true;
+        if (Memoria.Hoje == 0) Semana.LerHoje(d => { if (d.HasValue) Memoria.Hoje = d.Value.DayNumber; });
         ComEquipes(lista =>
         {
-            if (lista.Count == 0) { Fim("Nenhuma equipe encontrada (abre um save e vai à tela Treino)."); return; }
+            equipasTotal = Math.Max(1, lista.Count);
+            if (lista.Count == 0) { verificando = false; cicloAuto = false; trabalhando = false; emCiclo = false; Fim("Nenhuma equipe encontrada (abre um save e vai à tela Treino)."); return; }
             int total = 0, mudancas = 0;
+            var conversas = new List<(Jogador, TipoConversa)>();
+            var semOferta = new List<string>();
+            var fotos = new List<Afinador.Foto>();
+            bool mentoriaFeita = false;
+            Equipe eqPrincipal = null; List<Jogador> jogsPrincipal = null; bool principalOk = false;
+            int promovidos = 0;
             Proxima(0);
 
             void Proxima(int i)
             {
+                if (i >= lista.Count && !aplicar && !verificando && Plugin.Cfg.Mentoria && jogsPrincipal != null && !mentoriaFeita)
+                {
+                    mentoriaFeita = true;
+                    relatorio.Add("== Mentoria (simulação: o que eu montaria; os teus grupos atuais são respeitados no APLICAR)");
+                    foreach (var g in TreinoVaz.Mentoria.Planear(jogsPrincipal, new HashSet<long>(), relatorio)) relatorio.Add($"  {g.Nome}: {g.Motivo}");
+                }
+                if (i >= lista.Count && aplicar && !verificando && Plugin.Cfg.Mentoria && principalOk && jogsPrincipal != null && !mentoriaFeita)
+                {
+                    mentoriaFeita = true;
+                    status = "Grupos de mentoria...";
+                    if (trabalhando) Progresso("A montar os grupos de mentoria...", 58);
+                    int hojeM = Memoria.Hoje;
+                    TreinoVaz.Mentoria.Executar(eqPrincipal, jogsPrincipal, hojeM, relatorio, () => Dados.Depois(0.2f, () => Proxima(i)));
+                    return;
+                }
                 if (i >= lista.Count)
                 {
-                    Fim(aplicar ? $"Feito: {mudancas} mudanças em {total} jogadores. Confere na tela Treino > Treino Individual."
-                                : $"Simulação: {mudancas} mudanças sugeridas em {total} jogadores (nada foi gravado).");
+                    relatorio.Add($"== Conversas de treino ({conversas.Count}); sem conversa disponível no jogo: {semOferta.Count}" + (semOferta.Count > 0 ? " (" + string.Join(", ", semOferta) + ")" : ""));
+                    if (aplicar && conversas.Count > 0)
+                    {
+                        status = $"Conversando com {conversas.Count} jogadores...";
+                        conversasTotal = conversas.Count; conversasFeitas = 0;
+                        Progresso($"A falar com os jogadores (0/{conversasTotal})...", 60);
+                        relatorio.Add("== Resultado das conversas");
+                        Conversa.Rodar(Leitor.Humano, conversas, linha =>
+                        {
+                            relatorio.Add(linha); Auditor.Conversas(new[] { linha });
+                            conversasFeitas++; Progresso($"A falar com os jogadores ({conversasFeitas}/{conversasTotal})...", 60 + 24f * conversasFeitas / Math.Max(1, conversasTotal));
+                        }, () => Concluir());
+                        return;
+                    }
+                    Concluir();
                     return;
+                }
+                void Concluir()
+                {
+                    if (!aplicar) simulou = true;
+                    if (aplicar && Plugin.Cfg.Semana) Semana.VoltarAoTreino();
+                    if (aplicar) { Memoria.Salvar(); Reverter.Concluido(); }
+                    if (aplicar && Plugin.Cfg.Afinar && Memoria.Hoje > 0 && fotos.Count > 0)
+                    {
+                        foreach (var (jj, tt) in conversas) if (tt == TipoConversa.TreinarComMaisVelhos) Afinador.MarcarPromovido(jj.PessoaId);
+                        var ap = Afinador.Fechar(fotos, Plugin.Cfg);
+                        relatorio.AddRange(ap); foreach (var l in ap) Plugin.Log.LogInfo("[Treino] " + l);
+                    }
+                    if (verificando)
+                    {
+                        verificando = false;
+                        Auditor.Verificacao(pendentes);
+                        Auditor.Escrever(cicloAuto ? "ciclo automático" : "aplicar", true);
+                        relatorio.Clear(); relatorio.AddRange(relatorioGuardado);
+                        relatorio.Add(Auditor.NaoPegou.Count == 0 ? $"AUDITORIA: {Auditor.Esperado.Count} mudanças confirmadas no jogo." : $"AUDITORIA: {Auditor.NaoPegou.Count} mudanças NÃO PEGARAM: " + string.Join("; ", Auditor.NaoPegou));
+                        relatorio.Add($"AUDITORIA: {Auditor.Alertas.Count} alertas — ver auditoria.txt");
+                        File.WriteAllLines(Path.Combine(Plugin.Pasta, "ultimo-aplicar.txt"), relatorio, new UTF8Encoding(false));
+                        ocupado = false;
+                        status = relatorio[relatorio.Count - 2];
+                        trabalhando = false; emCiclo = false; pct = 100; fimAvisoAte = Time.unscaledTime + 12f;
+                        resumoFinal = (Auditor.NaoPegou.Count == 0 ? $"{Auditor.Esperado.Count} mudanças confirmadas" : $"{Auditor.NaoPegou.Count} mudanças não pegaram") + $", {conversasFeitas} conversas. Lembra-te de salvar. Detalhes: auditoria.txt";
+                        if (cicloAuto) FimDoCicloAuto(semanaGuardada);
+                        return;
+                    }
+                    File.WriteAllLines(Path.Combine(Plugin.Pasta, aplicar ? "ultimo-aplicar.txt" : "ultima-simulacao.txt"), relatorio, new UTF8Encoding(false));
+                    Fim(aplicar ? $"{(cicloAuto ? "[auto] " : "")}Feito: {mudancas} mudanças em {total} jogadores. A verificar..." 
+                                : $"Simulação: {mudancas} mudanças sugeridas em {total} jogadores (nada foi gravado).");
+                    if (!aplicar) { Auditor.Escrever("simulação", false); return; }
+                    // releitura do jogo para confirmar que cada mudança pegou
+                    relatorioGuardado = new List<string>(relatorio); semanaGuardada = semanaOk || !Plugin.Cfg.Semana;
+                    Dados.Depois(4f, () => { verificando = true; Rodar(aplicar: false); });
                 }
                 var eq = lista[i];
                 status = $"Lendo {eq.Nome}...";
+                equipaAtual = i;
+                if (trabalhando) Progresso($"A ler {eq.Nome} ({i + 1}/{lista.Count})...", BaseLeitura + LarguraLeitura * i / Math.Max(1, lista.Count));
+                Tatica.Lugares(eq, (lugares, infoTatica) =>
                 Leitor.Jogadores(eq, jogs =>
                 {
-                    relatorio.Add($"<b>{eq.Nome}</b> ({jogs.Count} jogadores)");
+                    relatorio.Add($"== {eq.Nome} ({jogs.Count} jogadores) - tática: {lugares.Count} lugares lidos; {infoTatica}");
+                    if (!verificando) Auditor.Equipa(eq, jogs.Count, lugares.Count, infoTatica);
+                    if (!verificando && infoTatica != null && infoTatica.Contains("ATENÇÃO:")) Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: {infoTatica.Substring(infoTatica.IndexOf("ATENÇÃO:") + 9)}");
+                    // trava de qualidade: leitura incompleta (jogo ainda a carregar, ecrã a mudar) → não aplica nada nesta equipa
+                    int maus = jogs.Count(x => x.Atributos.Count < 20 || string.IsNullOrWhiteSpace(x.Nome) || x.Nome == "?");
+                    bool aplicarEquipa = aplicar && jogs.Count > 0 && maus <= jogs.Count / 10;
+                    if (aplicar && !aplicarEquipa)
+                    {
+                        relatorio.Add($"  LEITURA INCOMPLETA em {eq.Nome}: {maus} de {jogs.Count} jogadores mal lidos — NÃO apliquei nada nesta equipa; repito no próximo dia.");
+                        if (!verificando) Auditor.Alertas.Add($"[GRAVE] {eq.Nome}: leitura incompleta ({maus}/{jogs.Count}) — nada aplicado, por segurança");
+                        semanaOk = false;
+                    }
+                    if (eq.Principal) { eqPrincipal = eq; jogsPrincipal = jogs; principalOk = aplicarEquipa; }
                     var linhasCsv = new List<string>();
                     foreach (var j in jogs)
                     {
                         total++;
-                        var p = Regras.Decidir(j, Plugin.Cfg);
+                        var p = Regras.Decidir(j, Plugin.Cfg, lugares);
                         var partes = new List<string>();
                         if (p.Intensidade.HasValue) partes.Add($"intensidade {j.IntensidadeAtual} → {p.Intensidade.Value.Nome} ({p.MotivoIntensidade})");
+                        if (p.FuncaoComBola != null) partes.Add($"com bola {Vazio(j.FuncaoTreino)} → {p.FuncaoComBola} ({p.MotivoFuncao})");
+                        if (p.FuncaoSemBola != null) partes.Add($"sem bola {Vazio(j.FuncaoSemBola)} → {p.FuncaoSemBola} ({p.MotivoFuncao})");
+                        var (tc, motivoConversa) = Conversa.Decidir(j, Plugin.Cfg);
+                        if (Plugin.Cfg.Promover && !eq.Principal && promovidos < 2 && (j.Nota ?? 0) >= Afinador.PromoverNota
+                            && j.ConversasElogio.Count > 0 && !Afinador.JaPromovido(j.PessoaId))
+                        { tc = TipoConversa.TreinarComMaisVelhos; motivoConversa = $"nota de treino {j.Nota:0.00} ≥ {Afinador.PromoverNota:0.0}"; promovidos++; }
+                        if (tc != TipoConversa.Nenhuma && (aplicarEquipa || !aplicar)) conversas.Add((j, tc));
+                        if (tc != TipoConversa.Nenhuma) relatorio.Add($"  {j.Nome}: {Conversa.Nome(tc)} ({motivoConversa})");
+                        else if (motivoConversa.StartsWith("jogo")) semOferta.Add(j.Nome);
                         if (p.Foco != null) partes.Add($"foco {Vazio(j.FocoAtual)} → {p.Foco.Nome} ({p.MotivoFoco})");
+                        if (!verificando) Auditor.Jogador(eq, j, p, tc, motivoConversa);
+                        if (partes.Count > 0) pendentes.Add(j.Nome + " " + string.Join("; ", partes));
                         int feitos = 0;
                         if (partes.Count > 0)
                         {
                             mudancas += partes.Count;
-                            if (aplicar) feitos = Escritor.Aplicar(p);
-                            relatorio.Add($"  {j.Nome}: " + string.Join("; ", partes) + (aplicar && feitos < partes.Count ? "  ⚠ não gravado" : ""));
+                            if (aplicarEquipa) feitos = Escritor.Aplicar(p);
+                            if (aplicarEquipa && p.Foco != null && feitos >= partes.Count) Memoria.Trocou(j, p.Foco.Nome);
+                            relatorio.Add($"  {j.Nome} [{j.FuncaoAlvo}]: " + string.Join("; ", partes) + (aplicarEquipa && feitos < partes.Count ? "  [NAO GRAVADO]" : ""));
                         }
-                        linhasCsv.Add(Csv(DateTime.Now.ToString("yyyy-MM-dd HH:mm"), eq.Nome, j.Nome, j.Idade.ToString(), j.Posicao,
+                        fotos.Add(new Afinador.Foto
+                        {
+                            Dia = Memoria.Hoje, Id = j.PessoaId, Nome = j.Nome ?? "", Equipe = eq.Nome ?? "", Principal = eq.Principal, Idade = j.Idade,
+                            Soma = j.Atributos.Sum(a => a.Valor), Nota = j.Nota ?? 0, Cond = Regras.Condicao(j),
+                            Intens = p.Intensidade?.Nome ?? j.IntensidadeAtual ?? "", Foco = p.Foco?.Nome ?? j.FocoAtual ?? "",
+                            Conversa = tc == TipoConversa.Nenhuma ? "" : tc == TipoConversa.TreinarComMaisVelhos ? "PROMOVER" : Conversa.Nome(tc).Split(' ')[0],
+                        });
+                        linhasCsv.Add(Csv(DateTime.Now.ToString("yyyy-MM-dd HH:mm"), eq.Nome, j.Nome, j.Idade.ToString(), j.Posicao, j.FuncaoAlvo,
                             j.Nota?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "", Regras.Condicao(j).ToString(), j.Risco,
                             j.FocoAtual, p.Foco?.Nome ?? j.FocoAtual, j.IntensidadeAtual, p.Intensidade?.Nome ?? j.IntensidadeAtual,
                             string.Join(" ", j.Atributos.Select(a => $"{a.Nome}={a.Valor}"))));
                     }
                     GravarHistorico(linhasCsv);
-                    Dados.Depois(0.1f, () => Proxima(i + 1));
-                });
+                    if (!Plugin.Cfg.Semana) { Dados.Depois(0.1f, () => Proxima(i + 1)); return; }
+                    status = $"Semana de {eq.Nome}...";
+                    var conds = jogs.Select(Regras.Condicao).Where(c => c > 0).ToList();
+                    Semana.CondicaoMedia = conds.Count > 0 ? (int)Math.Round(conds.Average()) : 100;
+                    Necessidade.Elenco = jogs;   // v1.4.0: sessões de bola pela necessidade deste elenco
+                    Semana.Ler(eq, semanas =>
+                    {
+                        foreach (var sp in semanas)
+                            try { relatorio.AddRange(Semana.Relatorio(sp)); } catch (Exception ex) { relatorio.Add("  semana: erro " + ex.Message); }
+                        if (!verificando && semanas.Count > 0 && semanas[0].Areas.Count > 0 && semanas[0].Fatores.Count == 0)
+                            Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: não consegui ler os fatores da página Eficácia táctica (relações, adversário, complexidade)");
+                        if (!verificando && semanas.Count > 0) foreach (var f in semanas[0].Fatores.Where(f => f.Geral >= 0 && f.Geral < 60 && f.Tipo != "COMPLEX"))
+                            Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: eficácia baixa em \"{f.Nome}\" ({f.Geral})");
+                        if (!verificando && semanas.Count > 0) foreach (var f in semanas[0].Fatores.Where(f => f.Tipo == "OUTRO"))
+                            Auditor.Alertas.Add($"[INFO] {eq.Nome}: fator da eficácia sem tradução/regra: {f.Caminho} = {f.Geral}");
+                        if (!aplicarEquipa || semanas.Count == 0 || semanas[0].Dias == null) { Dados.Depois(0.1f, () => Proxima(i + 1)); return; }
+                        if (cicloAuto && lista.Any(q => q.Principal) && semanas[0].Jogos.Contains(semanas[0].Hoje))
+                        {
+                            relatorio.Add($"  {eq.Nome} joga hoje: a semana fica para o próximo dia (não mexo no ecrã em dia de jogo).");
+                            semanaOk = false; Dados.Depois(0.1f, () => Proxima(i + 1)); return;
+                        }
+                        status = $"Abrindo o calendário de {eq.Nome}...";
+                        Progresso($"A gravar a semana de {eq.Nome} (o ecrã vai mudar sozinho)...", pct);
+                        Semana.Preparar(eq, ok =>
+                        {
+                            if (!ok) semanaOk = false;
+                            if (!ok) { relatorio.Add($"  SEMANA DE {eq.Nome} NÃO GRAVADA: não consegui abrir o calendário dela. Abre a tela Treino e aplica de novo."); Dados.Depois(0.3f, () => Proxima(i + 1)); return; }
+                            GravarSemanas(0);
+                            void GravarSemanas(int k)
+                            {
+                                if (k >= semanas.Count) { Dados.Depois(0.3f, () => Proxima(i + 1)); return; }
+                                var sp = semanas[k];
+                                Semana.Nomear(sp, () =>
+                                {
+                                    int n = Semana.Gravar(sp);
+                                    relatorio.Add(n > 0 ? $"  Semana {sp.Segunda:dd/MM} gravada: {n} sessões" + (sp.Agenda != null ? $", nome \"{sp.NomeAgenda}\"" : (sp.Segunda > sp.Hoje ? " (nome NÃO aplicado)" : "")) + "."
+                                                        : $"  Semana {sp.Segunda:dd/MM} NÃO gravada (o jogo recusou ou não havia dias a mudar).");
+                                    if (n > 0) mudancas++;
+                                    Dados.Depois(0.5f, () => GravarSemanas(k + 1));
+                                });
+                            }
+                        });
+                    });
+                }));
             }
         });
     }
 
     void Diagnostico()
     {
+        Plugin.Log.LogInfo("[Treino] Diagnostico");
         ocupado = true; relatorio.Clear(); status = "Gerando diagnóstico...";
         ComEquipes(lista =>
         {
@@ -167,6 +538,7 @@ public class Painel : MonoBehaviour
                         foreach (var kv in j.Bruto) sb.AppendLine($"  {kv.Key}\t{Corta(kv.Value, 3000)}");
                         sb.AppendLine("  FOCOS\t" + string.Join(" | ", j.Focos.Select(f => f.Nome + "[" + string.Join(",", f.Atributos) + "]")));
                         sb.AppendLine("  INTENS\t" + string.Join(" | ", j.Intensidades.Select(x => x.Nome)));
+                        sb.AppendLine($"  NATRIB\t{j.Atributos.Count}");
                         sb.AppendLine("  ATRIB\t" + string.Join(" | ", j.Atributos.Select(a => $"{a.Nome}={a.Valor}({a.CategoriaBruta})")));
                     }
                     Dados.Depois(0.1f, () => Proxima(i + 1));
@@ -185,7 +557,7 @@ public class Painel : MonoBehaviour
     {
         string arq = Path.Combine(Plugin.Pasta, "historico.csv");
         if (!File.Exists(arq))
-            File.WriteAllText(arq, "data;equipe;jogador;idade;posicao;nota_treino;condicao;risco;foco_antes;foco_depois;intensidade_antes;intensidade_depois;atributos\n", Encoding.UTF8);
+            File.WriteAllText(arq, "data;equipe;jogador;idade;posicao;funcao;nota_treino;condicao;risco;foco_antes;foco_depois;intensidade_antes;intensidade_depois;atributos\n", Encoding.UTF8);
         File.AppendAllLines(arq, linhas, Encoding.UTF8);
     }
 }

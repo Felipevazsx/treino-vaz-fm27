@@ -31,12 +31,20 @@ internal sealed class OpcaoFoco
 
 internal sealed class Jogador
 {
-    public string Nome, Posicao, Risco, FocoAtual, IntensidadeAtual, FuncaoTreino, FuncaoSemBola, Felicidade;
+    public string Nome, FuncaoAlvo, Posicao, Risco, FocoAtual, IntensidadeAtual, FuncaoTreino, FuncaoSemBola, Felicidade;
     public int Idade, Condicao, Ritmo;
     public long? RiscoNivel, RecomendacaoIntensidade;
     public double? Nota;
     public bool PodeFoco, PodeIntensidade, PodeFuncao;
     public TypedValue Pessoa, Treino, EstadoFoco;
+    public long PessoaId, MelhorPosicao;
+    public TypedValue EstadoPosicao, ListaPosicoes, EstadoSemBola, ListaSemBola;
+    public List<string> Subiram = new(), Desceram = new();
+    public string Personalidade = "", Hierarquia = "";
+    public int Determinacao, Lideranca, Potencial;
+    public bool RelatorioLido;
+    public TypedValue ConversaElogio, ConversaCritica;          // primeira oferecida (só para saber se há)
+    public List<TypedValue> ConversasElogio = new(), ConversasCritica = new();   // todas as oferecidas
     public List<Atributo> Atributos = new();
     public List<OpcaoFoco> Focos = new();
     public List<(string Nome, TypedValue Linha)> Intensidades = new();
@@ -45,6 +53,18 @@ internal sealed class Jogador
 
 internal static class Leitor
 {
+    static int ValorAtributo(TypedValue v)
+    {
+        if (v == null) return 0;
+        long? n = Numero(Campo(v, 829967672u));
+        if (n is null or <= 0) n = Numero(Campo(v, 1147566661u));
+        if (n is null or <= 0) n = Numero(v);
+        return (int)(n ?? 0);
+    }
+
+    public static int ProgN, ProgT;   // progresso da leitura da equipa atual (para o aviso no ecrã)
+
+    public static TypedValue Humano, Jogo;
     // Identificadores de campos dentro dos registros do jogo.
     public const uint LinhaDaOpcao = 1383036740u;
     public const uint NomeDaLinha = 1903577654u;
@@ -64,6 +84,7 @@ internal static class Leitor
         "PlayerTraining.IndividualTrainingPositionList", "PlayerTraining.OOPTraining",
         "PlayerTraining.OOPTraining.PossibleIndividualOOPTrainingRoles", "UniqueId", "coachbestposition", "coachbestrole",
         "PlayerTraining.TrainingPosition.TargetRole", "PlayerTraining.ProgressReport.IncreasedAttributes",
+        "Personality", "AttributeDetermination", "AttributeLeadership", "PerceivedPotentialAbility", "HierarchyInfluenceCategory", "HierarchyInfluenceCategoryString",
         "PlayerTraining.ProgressReport.DecreasedAttributes",
     };
 
@@ -95,7 +116,7 @@ internal static class Leitor
                     {
                         Ref = r,
                         Id = id,
-                        Nome = Texto(Pegar(v, $"{e}.T{i}.team.Name")) ?? $"Equipe {i + 1}",
+                        Nome = Dados.LimparNome(Texto(Pegar(v, $"{e}.T{i}.team.Name"))) ?? $"Equipe {i + 1}",
                         Principal = principal.HasValue ? id == principal : Verdade(Pegar(v, $"{e}.T{i}.team.IsFirstTeam")),
                     };
                 }).OrderByDescending(q => q.Principal).ToList();
@@ -108,8 +129,10 @@ internal static class Leitor
     {
         string e = NovoEscopo();
         Segurar(e + ".team", eq.Ref);
-        LerTodos(new[] { e + ".team.PlayersAvailableForTraining", e + ".team.AssistantManagerOrBestCoach" }, achado =>
+        LerTodos(new[] { e + ".team.PlayersAvailableForTraining", e + ".team.AssistantManagerOrBestCoach", "Human", "Game" }, achado =>
         {
+            Humano = Pegar(achado, "Human") ?? Humano;
+            Jogo = Pegar(achado, "Game") ?? Jogo;
             var pessoas = Linhas(Pegar(achado, e + ".team.PlayersAvailableForTraining"));
             var juiz = Pegar(achado, e + ".team.AssistantManagerOrBestCoach");
             var saida = new List<Jogador>();
@@ -118,6 +141,7 @@ internal static class Leitor
 
             void Proximo(int n)
             {
+                ProgN = n; ProgT = pessoas.Count;
                 if (n >= pessoas.Count) { pronto(saida); return; }
                 string s = $"{e}.S{n}";
                 var p = pessoas[n];
@@ -125,14 +149,20 @@ internal static class Leitor
                 Segurar(s + ".player", p);
                 Segurar(s + ".person", p);
                 if (juiz != null) Segurar(s + ".judge", juiz);
-                var caminhos = CamposJogador.Select(c => $"{s}.person.{c}").Concat(ListasAtributos.Select(l => $"{s}.person.{l}")).ToList();
+                Segurar(s + ".Human", Humano);
+                Segurar(s + ".Records", p);
+                Segurar(s + ".Praise.ID", TypedValue.Create(Conversa.AcaoElogiar));
+                Segurar(s + ".Praise.G", Jogo);
+                Segurar(s + ".Criticism.ID", TypedValue.Create(Conversa.AcaoCriticar));
+                Segurar(s + ".Criticism.G", Jogo);
+                var caminhos = CamposJogador.Select(c => $"{s}.person.{c}").ToList();
                 LerTodos(caminhos, v =>
                 {
                     TypedValue Of(string c) => Pegar(v, $"{s}.person.{c}");
                     var j = new Jogador
                     {
                         Pessoa = p,
-                        Nome = Texto(Of("Name")) ?? "?",
+                        Nome = Dados.LimparNome(Texto(Of("Name"))) ?? "?",
                         Idade = (int)(Numero(Of("Age")) ?? 0),
                         Posicao = Texto(Of("PositionCombinedString")) ?? "",
                         Condicao = (int)(Numero(Of("Condition")) ?? -1),
@@ -151,6 +181,18 @@ internal static class Leitor
                         PodeIntensidade = Verdade(Of("PlayerTraining.TrainingIntensityOrRest.CanEdit")),
                         Treino = Of("PlayerTraining"),
                         EstadoFoco = Of("PlayerTraining.AdditionalFocus"),
+                        PessoaId = RefCampo(p, 1685218662u) ?? 0,
+                        Personalidade = Texto(Of("Personality")) ?? "",
+                        Hierarquia = Texto(Of("HierarchyInfluenceCategoryString")) ?? "",
+                        Determinacao = ValorAtributo(Of("AttributeDetermination")),
+                        Lideranca = ValorAtributo(Of("AttributeLeadership")),
+                        Potencial = (int)(Numero(Of("PerceivedPotentialAbility")) ?? 0),
+                        MelhorPosicao = Numero(Of("coachbestposition")) ?? 0,
+                        EstadoPosicao = Of("PlayerTraining.TrainingPosition"),
+                        ListaPosicoes = Of("PlayerTraining.IndividualTrainingPositionList"),
+                        EstadoSemBola = Of("PlayerTraining.OOPTraining"),
+                        ListaSemBola = Of("PlayerTraining.OOPTraining.PossibleIndividualOOPTrainingRoles"),
+                        FuncaoAlvo = Texto(Campo(Of("PlayerTraining.TrainingPosition.TargetRole"), 909713440u)) ?? "",
                     };
                     foreach (var c in CamposJogador) j.Bruto[c] = Descrever(Of(c));
                     foreach (var row in Linhas(Of("PlayerTraining.IndividualTrainingAdditionalFocusList")))
@@ -172,13 +214,40 @@ internal static class Leitor
                         string nome = Texto(Campo(linha, NomeDaLinha));
                         if (!string.IsNullOrWhiteSpace(nome) && linha != null) j.Intensidades.Add((nome.Trim(), linha));
                     }
-                    LerAtributos(s, v, j, () => { saida.Add(j); Dados.Depois(0.02f, () => Proximo(n + 1)); });
+                    LerAtributos(s, Of("PlayerTraining.TrainingPosition.TargetRole"), j, () => { saida.Add(j); Dados.Depois(0.02f, () => Proximo(n + 1)); });
                 });
             }
         });
     }
 
-    static void LerAtributos(string s, Dictionary<string, TypedValue> v, Jogador j, Action fim)
+    // Os atributos (e se são Chave/Preferível) dependem da função: segura "rolemask" antes de ler.
+    static void LerAtributos(string s, TypedValue funcaoAlvo, Jogador j, Action fim)
+    {
+        if (funcaoAlvo != null) Segurar(s + ".rolemask", funcaoAlvo);
+        var extra = new[] { s + ".person.PlayerTraining.ProgressReport.IncreasedAttributes", s + ".person.PlayerTraining.ProgressReport.DecreasedAttributes",
+                            s + ".Praise.G.Action.Items", s + ".Criticism.G.Action.Items" };
+        LerTodos(ListasAtributos.Select(l => $"{s}.person.{l}").Concat(extra).ToList(), v =>
+        {
+            var sobe = Pegar(v, extra[0]); var desce = Pegar(v, extra[1]);
+            j.RelatorioLido = sobe != null && desce != null;
+            j.Subiram = Registros(sobe).Select(r => LimparNome(Texto(CampoN(r, "Name")))).Where(x => !string.IsNullOrEmpty(x)).ToList();
+            j.Desceram = Registros(desce).Select(r => LimparNome(Texto(CampoN(r, "Name")))).Where(x => !string.IsNullOrEmpty(x)).ToList();
+            j.ConversasElogio = Conversa.Oferecidas(Pegar(v, extra[2]));
+            j.ConversasCritica = Conversa.Oferecidas(Pegar(v, extra[3]));
+            j.ConversaElogio = j.ConversasElogio.FirstOrDefault();
+            j.ConversaCritica = j.ConversasCritica.FirstOrDefault();
+            if (j.ConversaElogio != null && j.ConversaCritica != null) { LerAtributos2(s, v, j, fim); return; }
+            // a oferta de conversa às vezes chega atrasada: tenta de novo antes de desistir
+            Depois(0.5f, () => LerTodos(new[] { extra[2], extra[3] }, w =>
+            {
+                if (j.ConversaElogio == null) { j.ConversasElogio = Conversa.Oferecidas(Pegar(w, extra[2])); j.ConversaElogio = j.ConversasElogio.FirstOrDefault(); }
+                if (j.ConversaCritica == null) { j.ConversasCritica = Conversa.Oferecidas(Pegar(w, extra[3])); j.ConversaCritica = j.ConversasCritica.FirstOrDefault(); }
+                LerAtributos2(s, v, j, fim);
+            }, 3f));
+        });
+    }
+
+    static void LerAtributos2(string s, Dictionary<string, TypedValue> v, Jogador j, Action fim)
     {
         var nos = new List<string>();
         foreach (var l in ListasAtributos)

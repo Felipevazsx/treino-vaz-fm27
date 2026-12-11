@@ -12,17 +12,21 @@ internal sealed class Plano
     public string MotivoFoco = "";
     public (string Nome, TypedValue Linha)? Intensidade;
     public string MotivoIntensidade = "";
+    public TypedValue LinhaComBola, LinhaSemBola;   // null = não mexer
+    public string FuncaoComBola, FuncaoSemBola, MotivoFuncao = "";
 }
 
 /// O "cérebro": decide foco e intensidade de cada jogador.
 internal static class Regras
 {
+    const uint NomeLinha = 1903577654u;
+
     public static string Categoria(TypedValue v)
     {
         string t = (Dados.Texto(v) ?? "").ToLowerInvariant();
         if (t.Contains("key") || t.Contains("chave")) return "chave";
         if (t.Contains("prefer")) return "preferivel";
-        if (long.TryParse(t, out long n)) return n == 1 ? "chave" : n == 2 ? "preferivel" : "";
+        if (long.TryParse(t, out long n)) return n == 2 ? "chave" : n == 1 ? "preferivel" : "";
         return "";
     }
 
@@ -43,45 +47,121 @@ internal static class Regras
     /// Condição física em 0..100.
     public static int Condicao(Jogador j) => j.Condicao < 0 ? -1 : j.Condicao > 100 ? j.Condicao / 100 : j.Condicao;
 
-    public static Plano Decidir(Jogador j, Config cfg)
+    const uint ListaDeFuncoes = 876950356u;
+    const uint IdDaFuncao = 1886680684u;
+    const uint PosicaoDaLinha = 1349481321u;
+    const uint AtualComBola = 1484020313u;
+    const uint AtualSemBola = 1177831020u;
+
+    public static Plano Decidir(Jogador j, Config cfg, List<Lugar> lugares)
     {
         var p = new Plano { J = j };
 
-        // ---- Intensidade ----
-        int risco = NivelRisco(j), cond = Condicao(j);
-        string alvo, motivo;
-        if (risco >= 3) { alvo = "meia"; motivo = $"risco de lesão {j.Risco}"; }
-        else if (cond >= 0 && cond < cfg.CondicaoMinimaNormal) { alvo = "meia"; motivo = $"condição {cond}%"; }
-        else if (risco == 2) { alvo = "normal"; motivo = "risco elevado"; }
-        else if (j.Idade <= cfg.IdadeMaxDupla && (cond < 0 || cond >= cfg.CondicaoMinimaDupla)) { alvo = "dupla"; motivo = $"{j.Idade} anos, risco baixo: acelera evolução"; }
-        else { alvo = "normal"; motivo = "padrão"; }
-        var linha = AcharIntensidade(j, alvo);
-        if (linha.HasValue && j.PodeIntensidade && !Igual(linha.Value.Nome, j.IntensidadeAtual))
-        { p.Intensidade = linha; p.MotivoIntensidade = motivo; }
-
-        // ---- Foco individual: atributo-chave mais fraco da função ----
-        if (j.PodeFoco && j.Focos.Count > 0)
+        // ---- Funções com e sem bola: as da tática ativa ----
+        if (cfg.MexerFuncoes && lugares != null && lugares.Count > 0)
         {
-            var chave = j.Atributos.Where(a => a.Categoria == "chave").ToList();
-            var base_ = chave.Count > 0 ? chave : j.Atributos.Where(a => a.Categoria == "preferivel").ToList();
-            OpcaoFoco melhor = null; Atributo fraco = null;
-            foreach (var a in base_.OrderBy(a => a.Valor))
+            var (lugarCom, lugarSem, titular) = Tatica.LugarDe(j, lugares);
             {
-                // foco que treina esse atributo; prefere o mais específico (menos atributos)
-                var f = j.Focos.Where(o => o.Atributos.Any(x => Igual(x, a.Nome)))
-                               .OrderBy(o => o.Atributos.Length).FirstOrDefault();
-                if (f != null) { melhor = f; fraco = a; break; }
+                string quem = titular ? "titular" : "reserva da posição";
+                if (lugarCom != null && j.PodeFuncao && !string.IsNullOrEmpty(lugarCom.FuncaoComBola))
+                {
+                    long pos = Tatica.SoLugar(lugarCom.Posicao);
+                    var atual = Dados.Campo(j.EstadoPosicao, AtualComBola);
+                    bool jaEsta = Dados.Numero(Dados.Campo(atual, PosicaoDaLinha)) == pos
+                                  && (Igual(Dados.Texto(Dados.Campo(atual, NomeLinha)), lugarCom.FuncaoComBola)
+                                      || (j.FuncaoTreino ?? "").EndsWith(lugarCom.FuncaoComBola, StringComparison.OrdinalIgnoreCase));
+                    if (!jaEsta)
+                    {
+                        foreach (var row in Dados.Linhas(j.ListaPosicoes))
+                            foreach (var item in Dados.Linhas(Dados.Campo(row, ListaDeFuncoes)))
+                            {
+                                var v = Dados.Campo(item, IdDaFuncao);
+                                if (p.LinhaComBola == null && Dados.Numero(Dados.Campo(v, PosicaoDaLinha)) == pos
+                                    && Igual(Dados.Texto(Dados.Campo(v, NomeLinha)), lugarCom.FuncaoComBola))
+                                    p.LinhaComBola = item;
+                            }
+                        if (p.LinhaComBola != null) p.FuncaoComBola = lugarCom.FuncaoComBola;
+                    }
+                }
+                if (lugarSem != null && !string.IsNullOrEmpty(lugarSem.FuncaoSemBola))
+                {
+                    string atualSem = Dados.Texto(Dados.Campo(Dados.Campo(j.EstadoSemBola, AtualSemBola), NomeLinha)) ?? j.FuncaoSemBola;
+                    if (!Igual(atualSem, lugarSem.FuncaoSemBola) && !Igual(j.FuncaoSemBola, lugarSem.FuncaoSemBola))
+                    {
+                        foreach (var row in Dados.Linhas(j.ListaSemBola))
+                            foreach (var item in Dados.Linhas(Dados.Campo(row, ListaDeFuncoes)))
+                                if (p.LinhaSemBola == null && Igual(Dados.Texto(Dados.Campo(item, NomeLinha)), lugarSem.FuncaoSemBola))
+                                    p.LinhaSemBola = item;
+                        if (p.LinhaSemBola != null) p.FuncaoSemBola = lugarSem.FuncaoSemBola;
+                    }
+                }
+                p.MotivoFuncao = quem;
             }
-            if (melhor != null && !Igual(melhor.Nome, j.FocoAtual))
+        }
+
+        // ---- Intensidade ----
+        // Desligada por padrão: o "Risco de lesão" que o jogo expõe aqui não é o nível mostrado na tela,
+        // e a tabela de Intensidade da Equipe (por condição física) já faz esse papel.
+        // Ligada, segue só a recomendação do fisioterapeuta (10000 = Meia, 10001 = Normal, ...).
+        // Ligada: fisioterapeuta manda primeiro; depois jovens em forma → Dupla; cansados → Meia; veteranos → Normal.
+        // Os limites (idade, condição) são afinados sozinhos pelo Afinador conforme o que rende.
+        // Nunca mexe em quem está em "Sem trabalho de campo ou ginásio" (repouso médico) nem em nada fora das 4 primeiras opções.
+        int idxAtual = j.Intensidades.FindIndex(x => Igual(x.Nome, j.IntensidadeAtual));
+        if (Reverter.Alvo(j) is string volta)
+        {
+            int k = j.Intensidades.FindIndex(x => Igual(x.Nome, volta));
+            if (k >= 0 && k != idxAtual) { p.Intensidade = j.Intensidades[k]; p.MotivoIntensidade = "reposição: o ciclo anterior tirou-o do repouso médico por erro"; }
+        }
+        else if (cfg.MexerIntensidade && j.PodeIntensidade && j.Intensidades.Count >= 4 && idxAtual >= 1 && idxAtual <= 3 && !Auditor.Travado(j, "intensidade"))
+        {
+            int cond = Condicao(j);
+            int alvo = -1; string motivo = "";
+            if (j.RecomendacaoIntensidade == 10000) { alvo = 1; motivo = "fisioterapeuta pede Meia"; }
+            else if (cond >= 0 && cond < cfg.CondicaoMinimaNormal) { alvo = 1; motivo = $"condição {cond}%"; }
+            else if (j.Idade <= cfg.IdadeMaxDupla && cond >= cfg.CondicaoMinimaDupla && j.RecomendacaoIntensidade != 10000) { alvo = 3; motivo = $"jovem ({j.Idade}) em forma ({cond}%)"; }
+            else if (j.Idade >= 31 || (cond >= 0 && cond < cfg.CondicaoMinimaDupla && Igual(j.IntensidadeAtual, j.Intensidades[3].Nome))) { alvo = 2; motivo = j.Idade >= 31 ? $"veterano ({j.Idade})" : $"condição {cond}% abaixo do mínimo da dupla"; }
+            if (alvo > 0 && !Igual(j.Intensidades[alvo].Nome, j.IntensidadeAtual))
+            { p.Intensidade = j.Intensidades[alvo]; p.MotivoIntensidade = motivo; }
+        }
+
+        // ---- Foco individual ----
+        // Nota de cada foco = média, nos atributos que ele treina, de peso(categoria) × espaço para crescer (20 − valor).
+        // Peso: Chave 2, Preferível 1, resto 0. Média (não soma): foco amplo dilui o treino.
+        // Só troca se o novo foco for >15% melhor que o atual, para não ficar mudando toda semana.
+        if (j.PodeFoco && j.Focos.Count > 0 && j.Atributos.Count > 0)
+        {
+            string avaliacao = Memoria.Avaliar(j);
+            double Nota(OpcaoFoco f)
             {
-                p.Foco = melhor;
-                p.MotivoFoco = $"{fraco.Nome} {fraco.Valor} é o atributo-chave mais fraco";
+                if (f.Atributos.Length == 0 || Memoria.Bloqueado(j, f.Nome)) return 0;
+                double soma = 0;
+                foreach (var nome in f.Atributos)
+                {
+                    var a = j.Atributos.FirstOrDefault(x => Igual(x.Nome, nome));
+                    if (a == null) continue;
+                    int peso = a.Categoria == "chave" ? 2 : a.Categoria == "preferivel" ? 1 : 0;
+                    soma += peso * Math.Max(0, 20 - a.Valor);
+                }
+                double aprendido = Afinador.PesoFoco.TryGetValue(f.Nome, out var w) ? w : 1.0;   // focos que rendem mais neste save
+                return soma / f.Atributos.Length * aprendido;
+            }
+            var melhor = j.Focos.Select(f => (f, n: Nota(f))).OrderByDescending(x => x.n).First();
+            var atual = j.Focos.FirstOrDefault(f => Igual(f.Nome, j.FocoAtual));
+            double notaAtual = atual == null ? 0 : Nota(atual);   // bloqueado → 0 → troca
+            if (melhor.n > 0 && !Igual(melhor.f.Nome, j.FocoAtual) && melhor.n > notaAtual * 1.15)
+            {
+                p.Foco = melhor.f;
+                var det = melhor.f.Atributos
+                    .Select(n => j.Atributos.FirstOrDefault(x => Igual(x.Nome, n)))
+                    .Where(x => x != null && x.Categoria != "")
+                    .Select(x => $"{x.Nome} {x.Valor}{(x.Categoria == "chave" ? "*" : "")}");
+                p.MotivoFoco = $"{string.Join(", ", det)} (nota {melhor.n:0.0} vs {notaAtual:0.0})" + (avaliacao != null ? " — " + avaliacao : "");
             }
         }
         return p;
     }
 
-    static (string, TypedValue)? AcharIntensidade(Jogador j, string alvo)
+    static (string Nome, TypedValue Linha)? AcharIntensidade(Jogador j, string alvo)
     {
         string[] chaves = alvo switch
         {
