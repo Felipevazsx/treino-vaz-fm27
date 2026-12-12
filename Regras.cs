@@ -12,8 +12,10 @@ internal sealed class Plano
     public string MotivoFoco = "";
     public (string Nome, TypedValue Linha)? Intensidade;
     public string MotivoIntensidade = "";
+    public string Segurei;            // v1.7.0: mudança que eu quis fazer mas segurei para o jogador ter tempo de responder
     public TypedValue LinhaComBola, LinhaSemBola;   // null = não mexer
     public string FuncaoComBola, FuncaoSemBola, MotivoFuncao = "";
+    public Evolucao.Papel PapelNovo;   // v1.6.0: função nova escolhida para evoluir (o foco passa a usar as categorias dela)
 }
 
 /// O "cérebro": decide foco e intensidade de cada jogador.
@@ -99,6 +101,9 @@ internal static class Regras
             }
         }
 
+        // ---- v1.6.0: função/posição de treino para evoluir mais rápido (catálogo lido do jogo) ----
+        if (cfg.FuncoesEvolucao && !cfg.MexerFuncoes) Evolucao.Decidir(j, p, lugares);
+
         // ---- Intensidade ----
         // Desligada por padrão: o "Risco de lesão" que o jogo expõe aqui não é o nível mostrado na tela,
         // e a tabela de Intensidade da Equipe (por condição física) já faz esse papel.
@@ -107,6 +112,10 @@ internal static class Regras
         // Os limites (idade, condição) são afinados sozinhos pelo Afinador conforme o que rende.
         // Nunca mexe em quem está em "Sem trabalho de campo ou ginásio" (repouso médico) nem em nada fora das 4 primeiras opções.
         int idxAtual = j.Intensidades.FindIndex(x => Igual(x.Nome, j.IntensidadeAtual));
+        // v1.7.0: o fisio muda de ideia conforme a intensidade atual (pede Meia quando sobe, cala-se quando desce).
+        // Guardo o pedido: quem teve Meia pedida pelo fisio não volta a subir antes de DiasFisioMemoria.
+        if (j.RecomendacaoIntensidade == 10000) MemoriaDias.Marcar(j, "fisioMeia");
+        if (j.RecomendacaoIntensidade == 10001) MemoriaDias.Marcar(j, "fisioNormal");   // v1.7.1: fisio pede Normal = teto Normal
         if (Reverter.Alvo(j) is string volta)
         {
             int k = j.Intensidades.FindIndex(x => Igual(x.Nome, volta));
@@ -118,10 +127,22 @@ internal static class Regras
             int alvo = -1; string motivo = "";
             if (j.RecomendacaoIntensidade == 10000) { alvo = 1; motivo = "fisioterapeuta pede Meia"; }
             else if (cond >= 0 && cond < cfg.CondicaoMinimaNormal) { alvo = 1; motivo = $"condição {cond}%"; }
+            else if (j.RecomendacaoIntensidade == 10001) { alvo = 2; motivo = "fisioterapeuta pede Normal"; }
             else if (j.Idade <= cfg.IdadeMaxDupla && cond >= cfg.CondicaoMinimaDupla && j.RecomendacaoIntensidade != 10000) { alvo = 3; motivo = $"jovem ({j.Idade}) em forma ({cond}%)"; }
             else if (j.Idade >= 31 || (cond >= 0 && cond < cfg.CondicaoMinimaDupla && Igual(j.IntensidadeAtual, j.Intensidades[3].Nome))) { alvo = 2; motivo = j.Idade >= 31 ? $"veterano ({j.Idade})" : $"condição {cond}% abaixo do mínimo da dupla"; }
             if (alvo > 0 && !Igual(j.Intensidades[alvo].Nome, j.IntensidadeAtual))
-            { p.Intensidade = j.Intensidades[alvo]; p.MotivoIntensidade = motivo; }
+            {
+                // descer (fisio / cansaço) é sempre permitido; SUBIR só se o corpo já teve tempo de responder
+                int dTroca = MemoriaDias.Desde(j, "intens"), dFisio = MemoriaDias.Desde(j, "fisioMeia"), dFisioN = MemoriaDias.Desde(j, "fisioNormal");
+                bool sobe = alvo > idxAtual;
+                if (sobe && dFisio < cfg.DiasFisioMemoria)
+                    p.Segurei = $"intensidade: queria {j.Intensidades[alvo].Nome} ({motivo}), mas o fisio pediu Meia há {dFisio} dia(s) — espero {cfg.DiasFisioMemoria}";
+                else if (sobe && alvo == 3 && dFisioN < cfg.DiasFisioMemoria)
+                    p.Segurei = $"intensidade: queria {j.Intensidades[alvo].Nome} ({motivo}), mas o fisio pediu Normal há {dFisioN} dia(s) — espero {cfg.DiasFisioMemoria}";
+                else if (sobe && dTroca < cfg.DiasMinimosIntensidade)
+                    p.Segurei = $"intensidade: queria {j.Intensidades[alvo].Nome} ({motivo}), mas mudei há {dTroca} dia(s) — espero {cfg.DiasMinimosIntensidade}";
+                else { p.Intensidade = j.Intensidades[alvo]; p.MotivoIntensidade = motivo; }
+            }
         }
 
         // ---- Foco individual ----
@@ -139,7 +160,9 @@ internal static class Regras
                 {
                     var a = j.Atributos.FirstOrDefault(x => Igual(x.Nome, nome));
                     if (a == null) continue;
-                    int peso = a.Categoria == "chave" ? 2 : a.Categoria == "preferivel" ? 1 : 0;
+                    string cat = p.PapelNovo == null ? a.Categoria
+                               : p.PapelNovo.Chave.Contains(a.Nome) ? "chave" : p.PapelNovo.Pref.Contains(a.Nome) ? "preferivel" : "";
+                    int peso = cat == "chave" ? 2 : cat == "preferivel" ? 1 : 0;
                     soma += peso * Math.Max(0, 20 - a.Valor);
                 }
                 double aprendido = Afinador.PesoFoco.TryGetValue(f.Nome, out var w) ? w : 1.0;   // focos que rendem mais neste save
@@ -148,13 +171,18 @@ internal static class Regras
             var melhor = j.Focos.Select(f => (f, n: Nota(f))).OrderByDescending(x => x.n).First();
             var atual = j.Focos.FirstOrDefault(f => Igual(f.Nome, j.FocoAtual));
             double notaAtual = atual == null ? 0 : Nota(atual);   // bloqueado → 0 → troca
-            if (melhor.n > 0 && !Igual(melhor.f.Nome, j.FocoAtual) && melhor.n > notaAtual * 1.15)
+            int diasFoco = Memoria.DiasNoFoco(j);
+            bool focoNovo = diasFoco < cfg.DiasMinimosFoco && avaliacao == null && notaAtual > 0;   // v1.7.0: foco recente tem tempo de responder
+            if (melhor.n > 0 && !Igual(melhor.f.Nome, j.FocoAtual) && melhor.n > notaAtual * 1.15 && focoNovo)
+                p.Segurei = (p.Segurei == null ? "" : p.Segurei + "; ") + $"foco: {j.FocoAtual} há só {diasFoco} dia(s) (mínimo {cfg.DiasMinimosFoco}) — {melhor.f.Nome} fica para depois";
+            else if (melhor.n > 0 && !Igual(melhor.f.Nome, j.FocoAtual) && melhor.n > notaAtual * 1.15)
             {
                 p.Foco = melhor.f;
                 var det = melhor.f.Atributos
                     .Select(n => j.Atributos.FirstOrDefault(x => Igual(x.Nome, n)))
-                    .Where(x => x != null && x.Categoria != "")
-                    .Select(x => $"{x.Nome} {x.Valor}{(x.Categoria == "chave" ? "*" : "")}");
+                    .Select(x => (x, c: x == null ? "" : p.PapelNovo == null ? x.Categoria : p.PapelNovo.Chave.Contains(x.Nome) ? "chave" : p.PapelNovo.Pref.Contains(x.Nome) ? "preferivel" : ""))
+                    .Where(t => t.x != null && t.c != "")
+                    .Select(t => $"{t.x.Nome} {t.x.Valor}{(t.c == "chave" ? "*" : "")}");
                 p.MotivoFoco = $"{string.Join(", ", det)} (nota {melhor.n:0.0} vs {notaAtual:0.0})" + (avaliacao != null ? " — " + avaliacao : "");
             }
         }
