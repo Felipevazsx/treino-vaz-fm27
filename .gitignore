@@ -1,0 +1,10 @@
+bin/
+obj/
+__pycache__/
+*.dll
+*.bak
+*.fm
+*.pkl
+*.log
+*.txt
+backup-*/

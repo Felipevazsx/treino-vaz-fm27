@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SI.Core;
+using static TreinoVaz.Dados;
+
+namespace TreinoVaz;
+
+/// Um dos 11 lugares da tática ativa: quem joga, onde, e a função com e sem bola.
+internal sealed class Lugar
+{
+    public int Indice;
+    public long PessoaId, Posicao, PosicaoSemBola;
+    public string FuncaoComBola, FuncaoSemBola;
+}
+
+internal static class Tatica
+{
+    const uint CampoJogadorNoLugar = 1885696627u;
+    const uint CampoPosicao = 1349481321u;
+    const uint CampoEscolhido = 1936487524u;
+    const uint CampoNomeFuncao = 909713440u;
+    const uint CampoIdPessoa = 1685218662u;
+
+    public static void Lugares(Equipe eq, Action<List<Lugar>, string> pronto)
+    {
+        string e = NovoEscopo();
+        LerTodos(new[] { "Human", "Human.Team.IsFirstTeam" }, topo =>
+        {
+        // o jogo só entrega a tática com "Human" e "Boolean/InPossession" segurados no escopo
+        Segurar(e + ".Human", Pegar(topo, "Human"));
+        Segurar(e + ".Boolean", Pegar(topo, "Human.Team.IsFirstTeam"));
+        Segurar(e + ".InPossession", Pegar(topo, "Human.Team.IsFirstTeam"));
+        Segurar(e + ".team", eq.Ref);
+        LerTodos(new[] { e + ".team.Tactic" }, achado =>
+        {
+            var tatica = Pegar(achado, e + ".team.Tactic");
+            if (tatica == null) { pronto(new List<Lugar>(), "sem tática"); return; }
+            var caminhos = new List<string> { e + ".T.TacticSlot1Name", e + ".T.TacticSlot2Name", e + ".T.TacticSlot3Name", e + ".T.PrimaryTrainingTacticSlotIndex" };
+            Segurar(e + ".T", tatica);
+            foreach (bool comBola in new[] { true, false })
+                for (int k = 0; k < 11; k++)
+                {
+                    string sl = Slot(e, comBola, k);
+                    Segurar(sl + ".TeamSelectionIndex", TypedValue.Create(k));
+                    Segurar(sl + ".teamselectionindex", TypedValue.Create(k));
+                    Segurar(sl + ".InPossession", TypedValue.Create(comBola));
+                    Segurar(sl + ".inpossession", TypedValue.Create(comBola));
+                    Segurar(sl + ".T", tatica);
+                    caminhos.Add(sl + ".T.PositionFromTeamSelectionIndex");
+                    caminhos.Add(sl + ".T.AvailableRolesDropdown");
+                }
+            LerTodos(caminhos, v =>
+            {
+                var lista = new List<Lugar>();
+                for (int k = 0; k < 11; k++)
+                {
+                    var pos = Pegar(v, Slot(e, true, k) + ".T.PositionFromTeamSelectionIndex");
+                    long? pessoa = RefCampo(Campo(pos, CampoJogadorNoLugar), CampoIdPessoa);
+                    if (!pessoa.HasValue) continue;
+                    var posOut = Pegar(v, Slot(e, false, k) + ".T.PositionFromTeamSelectionIndex");
+                    lista.Add(new Lugar
+                    {
+                        Indice = k,
+                        PessoaId = pessoa.Value,
+                        Posicao = Numero(Campo(pos, CampoPosicao)) ?? 0,
+                        PosicaoSemBola = Numero(Campo(posOut, CampoPosicao)) ?? 0,
+                        FuncaoComBola = Escolhida(Pegar(v, Slot(e, true, k) + ".T.AvailableRolesDropdown")),
+                        FuncaoSemBola = Escolhida(Pegar(v, Slot(e, false, k) + ".T.AvailableRolesDropdown")),
+                    });
+                }
+                int slot = (int)(Numero(Pegar(v, e + ".T.PrimaryTrainingTacticSlotIndex")) ?? -1);
+                string nomes = string.Join(" / ", new[] { 1, 2, 3 }.Select(i => LimparNome(Texto(Pegar(v, $"{e}.T.TacticSlot{i}Name"))) ?? "-"));
+                // v1.4.0 (constantes do motor, generated_training_contribution): 1 tática = 100% do treino tático;
+                // 2 táticas = 80% principal / 20%; 3 = 80/10/10. Mais táticas = a que joga aprende mais devagar.
+                int n = new[] { 1, 2, 3 }.Count(i => !string.IsNullOrWhiteSpace(LimparNome(Texto(Pegar(v, $"{e}.T.TacticSlot{i}Name")))));
+                string aviso = n >= 2 ? $" — ATENÇÃO: {n} táticas no plantel: o treino tático vai {(n == 2 ? "80%/20%" : "80%/10%/10%")}; confirme que a principal treinada (slot {slot + 1}) é a que joga" : "";
+                pronto(lista, $"slots: {nomes}; treinada = slot {slot + 1}{aviso}");
+            });
+        });
+        });
+    }
+
+    static string Slot(string e, bool comBola, int k) => $"{e}.Slot{(comBola ? "I" : "O")}{k}";
+
+    static string Escolhida(TypedValue dropdown)
+    {
+        foreach (var row in Linhas(dropdown))
+        {
+            var v = Campo(Campo(row, Leitor.LinhaDaOpcao), Leitor.NomeDaLinha);
+            if (ComoRegistro(v) != null && Verdade(Campo(v, CampoEscolhido)))
+                return LimparNome(Texto(Campo(v, CampoNomeFuncao)));
+        }
+        return null;
+    }
+
+    // ---- posição no campo, para achar o lugar mais parecido de um reserva ----
+    public static long SoLugar(long mask) => mask & -3145729L;
+
+    static (float X, float Y) Ponto(long mask)
+    {
+        float Lado(float d) => (mask & 0x100000) != 0 ? 69f - d : (mask & 0x200000) != 0 ? 69f + d : 69f;
+        return SoLugar(mask) switch
+        {
+            1L => (20, 69), 16L => (84, Lado(14)), 8L => (84, 26), 4L => (84, 112),
+            64L => (104, 26), 32L => (104, 112), 128L => (132, Lado(23)),
+            1024L => (182, Lado(23)), 512L => (182, 26), 256L => (182, 112),
+            8192L => (238, Lado(34)), 4096L => (238, 26), 2048L => (238, 112),
+            16384L => (296, Lado(20)), 65536L => (296, 34), 32768L => (296, 104),
+            _ => (168, 69),
+        };
+    }
+
+    /// Titular: as funções do próprio lugar (com e sem bola).
+    /// Reserva: só onde a tática tem um lugar na MESMA posição que a melhor posição dele
+    /// (com bola e sem bola separadamente); se não houver, não mexe.
+    public static (Lugar Com, Lugar Sem, bool Titular) LugarDe(Jogador j, List<Lugar> lugares)
+    {
+        var meu = lugares.FirstOrDefault(l => l.PessoaId == j.PessoaId && j.PessoaId != 0);
+        if (meu != null) return (meu, meu, true);
+        if (j.MelhorPosicao == 0) return (null, null, false);
+        long melhor = SoLugar(j.MelhorPosicao);
+        var com = lugares.FirstOrDefault(l => SoLugar(l.Posicao) == melhor);
+        var sem = lugares.FirstOrDefault(l => SoLugar(l.PosicaoSemBola) == melhor);
+        return (com, sem, false);
+    }
+}
