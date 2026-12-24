@@ -127,7 +127,25 @@ internal static class Leitor
         });
     }
 
-    public static void Jogadores(Equipe eq, Action<List<Jogador>> pronto)
+    /// v1.9.0: há jogadores para treinar? (sem clube / clube a carregar → não vale a pena começar um ciclo)
+    public static void TemJogadores(Action<bool> pronto)
+    {
+        // mesmo caminho que a leitura normal usa (equipa segurada no escopo), para nunca dar "sem jogadores" por engano
+        Equipes(l =>
+        {
+            if (l.Count == 0) { pronto(false); return; }
+            string e = NovoEscopo();
+            for (int i = 0; i < l.Count; i++) Segurar($"{e}.T{i}.team", l[i].Ref);
+            var cam = l.Select((_, i) => $"{e}.T{i}.team.PlayersAvailableForTraining").ToList();
+            LerTodos(cam, v => pronto(cam.Any(c => Linhas(Pegar(v, c)).Count > 0)));
+        });
+    }
+
+    public static int Paralelo = 6;       // v1.9.0: jogadores lidos ao mesmo tempo (antes: um por vez)
+    public static bool SemConversas;      // v1.9.0: na verificação e na repetição só da semana não preciso da oferta de conversa
+
+    /// so = ler apenas estes jogadores (null = todos).
+    public static void Jogadores(Equipe eq, Action<List<Jogador>> pronto, HashSet<long> so = null)
     {
         string e = NovoEscopo();
         Segurar(e + ".team", eq.Ref);
@@ -136,15 +154,19 @@ internal static class Leitor
             Humano = Pegar(achado, "Human") ?? Humano;
             Jogo = Pegar(achado, "Game") ?? Jogo;
             var pessoas = Linhas(Pegar(achado, e + ".team.PlayersAvailableForTraining"));
+            if (so != null) pessoas = pessoas.Where(x => so.Contains(RefCampo(x, 1685218662u) ?? 0)).ToList();
             var juiz = Pegar(achado, e + ".team.AssistantManagerOrBestCoach");
-            var saida = new List<Jogador>();
+            var saida = new Jogador[pessoas.Count];   // mantém a ordem do jogo mesmo lendo vários ao mesmo tempo
+            int seguinte = 0, lidos = 0;
             Plugin.Log.LogInfo($"[Treino] {eq.Nome}: {pessoas.Count} jogadores para ler");
-            Proximo(0);
+            ProgN = 0; ProgT = pessoas.Count;
+            if (pessoas.Count == 0) { pronto(new List<Jogador>()); return; }
+            for (int k = 0; k < Math.Clamp(Paralelo, 1, 12); k++) Proximo();
 
-            void Proximo(int n)
+            void Proximo()
             {
-                ProgN = n; ProgT = pessoas.Count;
-                if (n >= pessoas.Count) { pronto(saida); return; }
+                if (seguinte >= pessoas.Count) return;
+                int n = seguinte++;
                 string s = $"{e}.S{n}";
                 var p = pessoas[n];
                 Segurar(s + ".team", eq.Ref);
@@ -222,7 +244,12 @@ internal static class Leitor
                         string nome = Texto(Campo(linha, NomeDaLinha));
                         if (!string.IsNullOrWhiteSpace(nome) && linha != null) j.Intensidades.Add((nome.Trim(), linha));
                     }
-                    LerAtributos(s, Of("PlayerTraining.TrainingPosition.TargetRole"), j, () => { saida.Add(j); Dados.Depois(0.02f, () => Proximo(n + 1)); });
+                    LerAtributos(s, Of("PlayerTraining.TrainingPosition.TargetRole"), j, () =>
+                    {
+                        saida[n] = j; ProgN = ++lidos;
+                        if (lidos == pessoas.Count) pronto(saida.ToList());
+                        else Dados.Depois(0f, Proximo);
+                    });
                 });
             }
         });
@@ -244,7 +271,7 @@ internal static class Leitor
             j.ConversasCritica = Conversa.Oferecidas(Pegar(v, extra[3]));
             j.ConversaElogio = j.ConversasElogio.FirstOrDefault();
             j.ConversaCritica = j.ConversasCritica.FirstOrDefault();
-            if (j.ConversaElogio != null && j.ConversaCritica != null) { LerAtributos2(s, v, j, fim); return; }
+            if (SemConversas || (j.ConversaElogio != null && j.ConversaCritica != null)) { LerAtributos2(s, v, j, fim); return; }
             // a oferta de conversa às vezes chega atrasada: tenta de novo antes de desistir
             Depois(0.5f, () => LerTodos(new[] { extra[2], extra[3] }, w =>
             {

@@ -139,7 +139,7 @@ internal static class Dados
         var valores = new Dictionary<string, TypedValue>();
         int ligados = 0;
         float inicio = Time.unscaledTime, ultimaMudanca = inicio;
-        int visto = -1;
+        int visto = -1, quadros = 0;
         LigarAlguns();
 
         void LigarAlguns()
@@ -158,8 +158,9 @@ internal static class Dados
         void Conferir()
         {
             float agora = Time.unscaledTime;
-            if (valores.Count != visto) { visto = valores.Count; ultimaMudanca = agora; }
-            bool quieto = agora - ultimaMudanca >= 0.3f;
+            if (valores.Count != visto) { visto = valores.Count; ultimaMudanca = agora; quadros = 0; } else quadros++;
+            // v1.9.0: com várias leituras ao mesmo tempo um quadro pode demorar; só é "quieto" se o jogo teve 4 quadros para responder
+            bool quieto = agora - ultimaMudanca >= 0.3f && quadros >= 4;
             if (valores.Count >= caminhos.Count || quieto || agora - inicio >= limite) entao(valores);
             else Depois(0f, Conferir);
         }

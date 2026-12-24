@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.8.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.9.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -41,6 +41,9 @@ public class Plugin : BasePlugin
         Log = base.Log;
         Pasta = Path.Combine(Paths.BepInExRootPath, "TreinoVaz");
         Directory.CreateDirectory(Pasta);
+        Leitor.Paralelo = Config.Bind("Velocidade", "JogadoresAoMesmoTempo", 6, "v1.9.0: quantos jogadores são lidos ao mesmo tempo (1 = como antes; máx. 12). Baixa se o jogo engasgar durante o ciclo.").Value;
+        Contratacoes.Python = Config.Bind("Contratacoes", "Python", Contratacoes.Python, "Python do Tactics Lab, usado para ler o save.").Value;
+        Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
         Cfg.IdadeMaxDupla = Config.Bind("Intensidade", "IdadeMaximaDupla", 23, "Até esta idade, com risco baixo e boa condição, treina em Dupla Intensidade.").Value;
         Cfg.CondicaoMinimaDupla = Config.Bind("Intensidade", "CondicaoMinimaDupla", 90, "Condição física mínima (%) para Dupla Intensidade.").Value;
         Cfg.CondicaoMinimaNormal = Config.Bind("Intensidade", "CondicaoMinimaNormal", 85, "Abaixo desta condição (%) o jogador vai para Meia Intensidade.").Value;
@@ -108,6 +111,7 @@ public class Painel : MonoBehaviour
                     else if (cmd.StartsWith("aplic")) { if (simulou) Rodar(aplicar: true); else Plugin.Log.LogInfo("[Treino] aplicar recusado: rode simular antes"); }
                     else if (cmd.StartsWith("simul")) Rodar(aplicar: false);
                     else if (cmd.StartsWith("diag")) Diagnostico();
+                    else if (cmd.StartsWith("contrat")) Contratar();
                     else if (cmd.StartsWith("catalogo"))
                     {
                         ocupado = true; status = "Catálogo de funções...";
@@ -146,7 +150,7 @@ public class Painel : MonoBehaviour
     Rect rectFechar, rectX;
 
     // ---------------- aviso no ecrã (por cima de tudo, mesmo com o painel fechado) ----------------
-    const float SegundosAviso = 10f;
+    const float SegundosAviso = 5f;
     float inicioEm, fimAvisoAte;
     bool trabalhando;            // execução que mexe no jogo (aplicar + verificação)
     float pct; string fase = "";
@@ -241,6 +245,10 @@ public class Painel : MonoBehaviour
             {
                 if (ocupado || emCiclo) return;
                 emCiclo = true;                                   // do aviso até ao fim da verificação nada mais arranca
+                // v1.9.0: sem jogadores (sem clube, equipa a carregar) o ciclo corria inteiro todos os dias para nada
+                Leitor.TemJogadores(tem =>
+                {
+                if (!tem) { emCiclo = false; ultimaDataVista = 0; proximaData = Time.unscaledTime + 120f; status = "Automático: sem jogadores para treinar — volto a ver daqui a 2 minutos."; return; }
                 inicioEm = Time.unscaledTime + SegundosAviso;
                 Plugin.Log.LogInfo($"[Treino] aviso: ciclo automático começa em {SegundosAviso}s");
                 Dados.Depois(SegundosAviso, () =>
@@ -251,6 +259,7 @@ public class Painel : MonoBehaviour
                     cicloAuto = true; soSemana = soSem; jogadoresOk = true;
                     Memoria.Hoje = hoje;
                     Rodar(aplicar: true);
+                });
                 });
             });
         });
@@ -295,7 +304,7 @@ public class Painel : MonoBehaviour
             if (GUI.Button(new Rect(8, Screen.height - 40, 130, 30), "Treino Vaz")) aberto = true;
             return;
         }
-        float w = 680, h = Math.Min(620, Screen.height - 80);
+        float w = Math.Min(900, Screen.width - 16), h = Math.Min(620, Screen.height - 80);
         float x = 8, y = Screen.height - h - 8;
         GUI.Box(new Rect(x, y, w, h), "");
         GUI.Box(new Rect(x, y, w, h), "");
@@ -313,6 +322,9 @@ public class Painel : MonoBehaviour
         if (GUI.Button(new Rect(cx + cw - 100, cy, 100, 36), "Simular")) Rodar(aplicar: false);
         cy += 42;
         if (GUI.Button(new Rect(cx, cy, 240, 28), "Diagnostico (para o Claude)")) Diagnostico();
+        GUI.enabled = !Contratacoes.ARodar;
+        if (GUI.Button(new Rect(cx + 400, cy, 150, 28), Contratacoes.ARodar ? "A ler o save..." : "Contratacoes")) Contratar();
+        GUI.enabled = true;
         if (GUI.Button(new Rect(cx + 250, cy, 140, 28), "Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
         GUI.enabled = true;
         rectFechar = new Rect(cx + cw - 90, cy, 90, 28);
@@ -335,8 +347,16 @@ public class Painel : MonoBehaviour
         Leitor.Equipes(l => { equipes = l; Plugin.Log.LogInfo($"[Treino] equipes: {string.Join(", ", l.Select(q => q.Nome + (q.Principal ? "*" : "")))}"); entao(l); });
     }
 
+    // v1.9.0: a verificação só relê quem mudou; tempos de cada fase vão para o relatório
+    readonly Dictionary<long, HashSet<long>> mudados = new();
+    bool verificarTudo, segundaVerificacao;
+    float inicioRodar, inicioCiclo;
+
     void Rodar(bool aplicar)
     {
+        inicioRodar = Time.unscaledTime;
+        if (!verificando) { mudados.Clear(); verificarTudo = false; segundaVerificacao = false; inicioCiclo = inicioRodar; }
+        Leitor.SemConversas = verificando || soSemana;
         Plugin.Log.LogInfo($"[Treino] Rodar aplicar={aplicar}");
         ocupado = true; relatorio.Clear();
         status = (verificando ? "[verificação] " : cicloAuto ? "[auto] " : "") + "Lendo equipes...";
@@ -410,8 +430,13 @@ public class Painel : MonoBehaviour
                     }
                     if (verificando)
                     {
+                        // o jogo às vezes demora a mostrar a mudança: relê uma vez antes de dizer que não pegou
+                        if (!segundaVerificacao && Auditor.Faltam(pendentes) > 0)
+                        { segundaVerificacao = true; status = "[verificação] a confirmar outra vez..."; Dados.Depois(3f, () => Rodar(aplicar: false)); return; }
                         verificando = false;
                         Auditor.Verificacao(pendentes);
+                        relatorioGuardado.Add($"TEMPO: verificação {Time.unscaledTime - inicioRodar:0} s; ciclo inteiro {Time.unscaledTime - inicioCiclo:0} s.");
+                        Plugin.Log.LogInfo("[Treino] " + relatorioGuardado[^1]);
                         if (!soSemana) Auditor.Escrever(cicloAuto ? "ciclo automático" : "aplicar", true);   // só-semana não apaga a auditoria dos jogadores
                         relatorio.Clear(); relatorio.AddRange(relatorioGuardado);
                         relatorio.Add(Auditor.NaoPegou.Count == 0 ? $"AUDITORIA: {Auditor.Esperado.Count} mudanças confirmadas no jogo." : $"AUDITORIA: {Auditor.NaoPegou.Count} mudanças NÃO PEGARAM: " + string.Join("; ", Auditor.NaoPegou));
@@ -424,21 +449,29 @@ public class Painel : MonoBehaviour
                         if (cicloAuto) FimDoCicloAuto(semanaGuardada);
                         return;
                     }
+                    relatorio.Add($"TEMPO: {(aplicar ? "leitura, mudanças, conversas e semana" : "simulação")} {Time.unscaledTime - inicioRodar:0} s ({total} jogadores, {Leitor.Paralelo} ao mesmo tempo).");
+                    Plugin.Log.LogInfo("[Treino] " + relatorio[^1]);
                     File.WriteAllLines(Path.Combine(Plugin.Pasta, aplicar ? "ultimo-aplicar.txt" : "ultima-simulacao.txt"), relatorio, new UTF8Encoding(false));
                     Fim(aplicar ? $"{(cicloAuto ? "[auto] " : "")}Feito: {mudancas} mudanças em {total} jogadores. A verificar..." 
                                 : $"Simulação: {mudancas} mudanças sugeridas em {total} jogadores (nada foi gravado).");
                     if (!aplicar) { Auditor.Escrever("simulação", false); return; }
                     // releitura do jogo para confirmar que cada mudança pegou
                     relatorioGuardado = new List<string>(relatorio); semanaGuardada = semanaOk || !Plugin.Cfg.Semana;
-                    Dados.Depois(4f, () => { verificando = true; Rodar(aplicar: false); });
+                    Dados.Depois(2f, () => { verificando = true; Rodar(aplicar: false); });
                 }
                 var eq = lista[i];
+                HashSet<long> so = null;
+                if (verificando && !verificarTudo)
+                {
+                    if (!mudados.TryGetValue(eq.Id, out so)) { Dados.Depois(0f, () => Proxima(i + 1)); return; }   // nada mudou nesta equipa
+                }
                 status = $"Lendo {eq.Nome}...";
                 equipaAtual = i;
                 if (trabalhando) Progresso($"A ler {eq.Nome} ({i + 1}/{lista.Count})...", BaseLeitura + LarguraLeitura * i / Math.Max(1, lista.Count));
                 Tatica.Lugares(eq, (lugares, infoTatica) =>
                 Leitor.Jogadores(eq, jogs =>
                 {
+                    if (so != null && jogs.Count < so.Count) Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: verificação só achou {jogs.Count} dos {so.Count} jogadores mudados");
                     relatorio.Add($"== {eq.Nome} ({jogs.Count} jogadores) - tática: {lugares.Count} lugares lidos; {infoTatica}");
                     if (!verificando) Auditor.Equipa(eq, jogs.Count, lugares.Count, infoTatica);
                     if (!verificando && infoTatica != null && infoTatica.Contains("ATENÇÃO:")) Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: {infoTatica.Substring(infoTatica.IndexOf("ATENÇÃO:") + 9)}");
@@ -484,6 +517,12 @@ public class Painel : MonoBehaviour
                         if (partes.Count > 0)
                         {
                             mudancas += partes.Count;
+                            if (aplicarEquipa)
+                            {
+                                if (j.PessoaId == 0 || eq.Id == 0) verificarTudo = true;
+                                if (!mudados.TryGetValue(eq.Id, out var ids)) mudados[eq.Id] = ids = new HashSet<long>();
+                                ids.Add(j.PessoaId);
+                            }
                             if (aplicarEquipa) feitos = Escritor.Aplicar(p);
                             if (aplicarEquipa && p.Foco != null && feitos >= partes.Count) Memoria.Trocou(j, p.Foco.Nome);
                             if (aplicarEquipa && p.Intensidade.HasValue && feitos > 0) MemoriaDias.Marcar(j, "intens");
@@ -502,8 +541,8 @@ public class Painel : MonoBehaviour
                             j.FocoAtual, p.Foco?.Nome ?? j.FocoAtual, j.IntensidadeAtual, p.Intensidade?.Nome ?? j.IntensidadeAtual,
                             string.Join(" ", j.Atributos.Select(a => $"{a.Nome}={a.Valor}"))));
                     }
-                    GravarHistorico(linhasCsv);
-                    if (!Plugin.Cfg.Semana) { Dados.Depois(0.1f, () => Proxima(i + 1)); return; }
+                    if (!verificando) GravarHistorico(linhasCsv);
+                    if (!Plugin.Cfg.Semana || verificando) { Dados.Depois(0.1f, () => Proxima(i + 1)); return; }
                     status = $"Semana de {eq.Nome}...";
                     var conds = jogs.Select(Regras.Condicao).Where(c => c > 0).ToList();
                     Semana.CondicaoMedia = conds.Count > 0 ? (int)Math.Round(conds.Average()) : 100;
@@ -546,8 +585,23 @@ public class Painel : MonoBehaviour
                             }
                         });
                     });
-                }));
+                }, so));
             }
+        });
+    }
+
+    /// v1.9.0: sugestões de contratação para a tática ativa, a partir do último save gravado.
+    void Contratar()
+    {
+        if (Contratacoes.ARodar) return;
+        Plugin.Log.LogInfo("[Treino] contratações: a ler o save");
+        string antes = status;
+        status = "Contratações: a ler o último save gravado (uns 20 s, podes continuar a jogar)...";
+        Contratacoes.Rodar((linhas, erro) =>
+        {
+            if (!ocupado) { relatorio.Clear(); relatorio.AddRange(linhas); topo = 0; }
+            status = erro ?? (ocupado ? antes : "Contratações prontas. Lista completa: contratacoes.txt (Abrir pasta).");
+            Plugin.Log.LogInfo("[Treino] contratações: " + (erro ?? linhas.Count + " linhas"));
         });
     }
 

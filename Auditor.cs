@@ -84,6 +84,14 @@ internal static class Auditor
     /// Uma mudança que o jogo recusou 2 vezes seguidas deixa de ser tentada nesta sessão (o jogo bloqueia-a).
     public static bool Travado(Jogador j, string tipo) => falhas.TryGetValue(j.Nome + "|" + tipo, out var n) && n >= 2;
 
+    /// v1.9.0: quantas mudanças ainda não aparecem no jogo (sem contar como falha) — para reler uma vez antes de dar o veredito.
+    public static int Faltam(List<string> pendentes) => Esperado.Count(x =>
+    {
+        string tipo = x.Mudanca.StartsWith("com bola") ? "com bola" : x.Mudanca.StartsWith("sem bola") ? "sem bola" : x.Mudanca.Split(' ')[0];
+        var partes = pendentes.Where(y => y.StartsWith(x.Nome + " ")).SelectMany(y => y.Substring(x.Nome.Length + 1).Split("; ")).Where(y => y.StartsWith(tipo + " ")).ToList();
+        return partes.Count > 0 && !partes.Any(y => y.StartsWith(x.Mudanca + " →"));
+    });
+
     public static void Verificacao(List<string> pendentes)
     {
         NaoPegou.Clear(); QuerMudarDeNovo.Clear();
