@@ -16,7 +16,7 @@ internal static class Contratacoes
     public static string Script = Raiz + @"FM27-Treino-Vaz\contratacoes\contratar.py";
     public static bool ARodar { get; private set; }
 
-    public sealed record Sugestao(string Secao, string Nome, string Idade, string Clube, string Posicao, string Ca, string Pa, string Oferta, string Nota);
+    public sealed record Sugestao(string Secao, string Nome, string Idade, string Clube, string Posicao, string Ca, string Pa, string Oferta, string Nota, long Id);
     public static readonly List<Sugestao> Topo = new();
     public static string TopoData = "", TopoVerba = "";
 
@@ -30,7 +30,7 @@ internal static class Contratacoes
             var cab = l[0].Split('\t'); TopoData = cab[0]; TopoVerba = cab.Length > 1 ? cab[1] : "?";
             Topo.Clear();
             foreach (var c in l.Skip(1).Select(x => x.Split('\t')).Where(c => c.Length >= 9))
-                Topo.Add(new Sugestao(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]));
+                Topo.Add(new Sugestao(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c.Length > 9 && long.TryParse(c[9], out var id) ? id : 0));
         }
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] sugestões: " + e.Message); }
     }

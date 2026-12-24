@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.10.2")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.11.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -113,6 +113,11 @@ public class Painel : MonoBehaviour
                     else if (cmd.StartsWith("diag")) Diagnostico();
                     else if (cmd.StartsWith("contrat")) Contratar();
                     else if (cmd.StartsWith("painel")) { if (aberto) aberto = false; else Abrir(); }
+                    else if (cmd.StartsWith("ficha"))   // "ficha 3" = abre a 3ª sugestão da lista
+                    {
+                        Contratacoes.LerTopo();
+                        if (int.TryParse(cmd.Substring(5).Trim(), out int nf) && nf >= 1 && nf <= Contratacoes.Topo.Count) AbrirFicha(Contratacoes.Topo[nf - 1]);
+                    }
                     else if (cmd.StartsWith("espiar")) EspiaoDiretor.Ligar();
                     else if (cmd.StartsWith("catalogo"))
                     {
@@ -601,14 +606,14 @@ public class Painel : MonoBehaviour
         Plugin.Log.LogInfo($"[Treino] painel aberto: {Contratacoes.Topo.Count} jogadores na lista");
     }
 
-    /// v1.10.0: as melhores sugestões, prontas para pedir ao Diretor Desportivo. "Copiar" põe o nome na área de
-    /// transferência para colar na pesquisa do jogo (Ctrl+V); a proposta é sempre feita pelo usuário.
+    /// v1.10.0: as melhores sugestões, prontas para pedir ao Diretor Desportivo. Clicar no nome abre a
+    /// ficha no jogo (v1.11.0); a proposta é sempre feita pelo usuário.
     void DesenharTopo(float x, float y, float w, float h)
     {
         var l = Contratacoes.Topo;
         if (l.Count == 0) { GUI.Label(new Rect(x, y, w, 24), "Ainda sem sugestões: grava o jogo e clica em \"Atualizar sugestoes\"."); return; }
-        GUI.Label(new Rect(x, y, w, 22), copiado.Length > 0 ? $"\"{copiado}\" copiado: cola (Ctrl+V) na pesquisa do jogo, abre a ficha e pede ao Diretor Desportivo."
-                                                            : $"Save de {Contratacoes.TopoData}, verba {Contratacoes.TopoVerba}. Copia o nome, cola na pesquisa do jogo e pede ao Diretor.");
+        GUI.Label(new Rect(x, y, w, 22), copiado.Length > 0 ? copiado
+                                                            : $"Save de {Contratacoes.TopoData}, verba {Contratacoes.TopoVerba}. Clica no jogador para abrir a ficha dele e pede ao Diretor.");
         y += 24; h -= 24;
         float passo = Math.Clamp((h - 44) / l.Count, 20f, 26f);
         string secao = "";
@@ -622,12 +627,24 @@ public class Painel : MonoBehaviour
                 GUI.Label(new Rect(x, y, w, 20), secao == "JA" ? "PARA JOGAR JÁ" : "PROMESSAS"); y += 20;
             }
             if (y + passo > fim) break;
-            if (Entrada.Botao(new Rect(x, y, 62, passo - 2), "Copiar")) { GUIUtility.systemCopyBuffer = s.Nome; copiado = s.Nome; }
-            GUI.Label(new Rect(x + 70, y, 250, 22), $"{s.Nome} ({s.Idade}, {s.Clube})");
+            if (Entrada.Botao(new Rect(x, y, 316, passo - 2), $"{s.Nome} ({s.Idade}, {s.Clube})")) AbrirFicha(s);
             GUI.Label(new Rect(x + 324, y, 226, 22), $"{s.Posicao} {s.Ca}/{s.Pa}");
             GUI.Label(new Rect(x + 556, y, w - 556, 22), s.Oferta + (s.Nota.Length > 0 ? " | " + s.Nota : ""));
             y += passo;
         }
+    }
+
+    /// Abre a ficha e fecha o painel para ela se ver. Se não der, deixa o nome copiado e diz porquê.
+    void AbrirFicha(Contratacoes.Sugestao s)
+    {
+        copiado = $"A abrir a ficha de {s.Nome}...";
+        Ficha.Abrir(s.Id, s.Nome, erro =>
+        {
+            if (erro == null) { copiado = ""; aberto = false; return; }
+            Plugin.Log.LogWarning($"[Treino] ficha de {s.Nome}: {erro}");
+            GUIUtility.systemCopyBuffer = s.Nome;
+            copiado = $"Não abri: {erro}. O nome ficou copiado: cola (Ctrl+V) na pesquisa do jogo.";
+        });
     }
 
     /// v1.9.0: sugestões de contratação para a tática ativa, a partir do último save gravado.

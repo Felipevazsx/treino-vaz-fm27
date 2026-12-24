@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.11.0 (24/12/2026)
+
+**Abrir a ficha do jogador com um clique.** O plugin envia ao jogo o mesmo evento de quando se clica num nome, para não ser preciso copiar e procurar.
+
 ## 1.10.2 (24/12/2026)
 
 **Painel abre nas indicações de jogadores.** A informação mais procurada passa a ser a primeira; o relatório do treino fica a um clique.
