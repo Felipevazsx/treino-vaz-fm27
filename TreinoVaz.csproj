@@ -5,6 +5,7 @@
     <LangVersion>12.0</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>TreinoVaz</RootNamespace>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -12,6 +13,7 @@
     <FMDir>C:\Program Files (x86)\Steam\steamapps\common\Football Manager 27</FMDir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="*.cs" />
     <Reference Include="$(FMDir)\BepInEx\core\BepInEx.Core.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
@@ -19,7 +21,7 @@
     <Reference Include="$(FMDir)\BepInEx\interop\Il2Cppmscorlib.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\interop\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\interop\UnityEngine.IMGUIModule.dll" Private="false" />
-    <Reference Include="$(FMDir)\BepInEx\interop\UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="$(FMDir)\BepInEx\interop\Unity.InputSystem.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\interop\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\interop\SI.Bindable.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\interop\SI.Core.dll" Private="false" />

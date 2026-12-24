@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.9.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.10.1")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -112,6 +112,8 @@ public class Painel : MonoBehaviour
                     else if (cmd.StartsWith("simul")) Rodar(aplicar: false);
                     else if (cmd.StartsWith("diag")) Diagnostico();
                     else if (cmd.StartsWith("contrat")) Contratar();
+                    else if (cmd.StartsWith("painel")) { aberto = !aberto; if (aberto) { Contratacoes.LerTopo(); verTopo = Contratacoes.Topo.Count > 0; } }
+                    else if (cmd.StartsWith("espiar")) EspiaoDiretor.Ligar();
                     else if (cmd.StartsWith("catalogo"))
                     {
                         ocupado = true; status = "Catálogo de funções...";
@@ -132,22 +134,15 @@ public class Painel : MonoBehaviour
         {
             if (!erroUpdate) { erroUpdate = true; Plugin.Log.LogError("[Treino] update: " + e); }
         }
-        try { if (Input.GetKeyDown(KeyCode.F8)) aberto = !aberto; } catch { }
+        try { Entrada.Atualizar(); if (Entrada.F8) { aberto = !aberto; Plugin.Log.LogInfo($"[Treino] F8: aberto={aberto}"); } }
+        catch (Exception e) { if (!erroEntrada) { erroEntrada = true; Plugin.Log.LogError("[Treino] teclado/rato: " + e); } }
+        try { Entrada.Escudo(aberto ? rectPainel : RectLancador.Contains(Entrada.Rato) ? RectLancador : new Rect(0, 0, 0, 0)); }
+        catch (Exception e) { if (!erroEscudo) { erroEscudo = true; Plugin.Log.LogError("[Treino] escudo: " + e); } }
         try { Automatico(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] automático: " + e.Message); }
-        // Fechar pelo rato diretamente (o jogo às vezes engole o clique do botão do IMGUI)
-        try
-        {
-            if (aberto && Input.GetMouseButtonDown(0))
-            {
-                var m = Input.mousePosition;
-                var pos = new Vector2(m.x, Screen.height - m.y);
-                if (rectFechar.Contains(pos) || rectX.Contains(pos)) { aberto = false; Plugin.Log.LogInfo("[Treino] painel fechado"); }
-            }
-        }
-        catch { }
     }
 
-    Rect rectFechar, rectX;
+    bool erroEntrada, erroEscudo;
+    Rect rectPainel;
 
     // ---------------- aviso no ecrã (por cima de tudo, mesmo com o painel fechado) ----------------
     const float SegundosAviso = 5f;
@@ -290,46 +285,53 @@ public class Painel : MonoBehaviour
     void OnGUI()
     {
         try { DesenharAviso(); } catch { }
-        try { Desenhar(); }
+        try { Desenhar(); if (Event.current != null && Event.current.type == EventType.Repaint) Entrada.FimDoQuadro(); }
         catch (Exception e)
         {
             if (!erroGui) { erroGui = true; Plugin.Log.LogError("[Treino] painel: " + e); }
         }
     }
 
+    // o jogo em janela sem moldura fica por trás da barra de tarefas do Windows (48 px): nada do painel pode lá ficar
+    const float Margem = 64f;
+    static Rect RectLancador => new Rect(8, Screen.height - Margem - 32, 130, 30);
+
     void Desenhar()
     {
         if (!aberto)
         {
-            if (GUI.Button(new Rect(8, Screen.height - 40, 130, 30), "Treino Vaz")) aberto = true;
+            if (Entrada.Botao(RectLancador, "Treino Vaz")) aberto = true;
             return;
         }
-        float w = Math.Min(900, Screen.width - 16), h = Math.Min(620, Screen.height - 80);
-        float x = 8, y = Screen.height - h - 8;
+        float w = Math.Min(1040, Screen.width - 16), h = Math.Min(620, Screen.height - 80 - Margem);
+        float x = 8, y = Screen.height - h - Margem;
+        rectPainel = new Rect(x, y, w, h);
         GUI.Box(new Rect(x, y, w, h), "");
         GUI.Box(new Rect(x, y, w, h), "");
         float cx = x + 12, cy = y + 10, cw = w - 24;
         GUI.Label(new Rect(cx, cy, cw - 50, 24), Plugin.Cfg.Automatico ? "TREINO VAZ  -  AUTOMATICO LIGADO" : "TREINO VAZ  -  manual");
-        rectX = new Rect(x + w - 40, y + 6, 32, 26);
-        if (GUI.Button(rectX, "X")) aberto = false;
+        var rectX = new Rect(x + w - 40, y + 6, 32, 26);
+        if (Entrada.Botao(rectX, "X")) aberto = false;
         cy += 24;
         GUI.Label(new Rect(cx, cy, cw, 40), status); cy += 40;
         GUI.enabled = !ocupado;
         bool antes = GUI.enabled;
         GUI.enabled = antes && simulou;
-        if (GUI.Button(new Rect(cx, cy, cw - 110, 36), simulou ? "APLICAR TREINO (o que a simulacao mostrou)" : "APLICAR (rode Simular antes)")) Rodar(aplicar: true);
+        if (Entrada.Botao(new Rect(cx, cy, cw - 110, 36), simulou ? "APLICAR TREINO (o que a simulacao mostrou)" : "APLICAR (rode Simular antes)")) Rodar(aplicar: true);
         GUI.enabled = antes;
-        if (GUI.Button(new Rect(cx + cw - 100, cy, 100, 36), "Simular")) Rodar(aplicar: false);
+        if (Entrada.Botao(new Rect(cx + cw - 100, cy, 100, 36), "Simular")) Rodar(aplicar: false);
         cy += 42;
-        if (GUI.Button(new Rect(cx, cy, 240, 28), "Diagnostico (para o Claude)")) Diagnostico();
+        if (Entrada.Botao(new Rect(cx, cy, 240, 28), "Diagnostico (para o Claude)")) Diagnostico();
         GUI.enabled = !Contratacoes.ARodar;
-        if (GUI.Button(new Rect(cx + 400, cy, 150, 28), Contratacoes.ARodar ? "A ler o save..." : "Contratacoes")) Contratar();
+        if (Entrada.Botao(new Rect(cx + 400, cy, 150, 28), Contratacoes.ARodar ? "A ler o save..." : "Atualizar sugestoes")) Contratar();
         GUI.enabled = true;
-        if (GUI.Button(new Rect(cx + 250, cy, 140, 28), "Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
+        if (Entrada.Botao(new Rect(cx + 560, cy, 130, 28), verTopo ? "Ver relatorio" : "TOP contratar")) { verTopo = !verTopo; if (verTopo) Contratacoes.LerTopo(); }
+        if (Entrada.Botao(new Rect(cx + 250, cy, 140, 28), "Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
         GUI.enabled = true;
-        rectFechar = new Rect(cx + cw - 90, cy, 90, 28);
-        if (GUI.Button(rectFechar, "Fechar")) aberto = false;
+        var rectFechar = new Rect(cx + cw - 90, cy, 90, 28);
+        if (Entrada.Botao(rectFechar, "Fechar")) aberto = false;
         cy += 36;
+        if (verTopo) { DesenharTopo(cx, cy, cw, y + h - cy - 8); return; }
         // relatório com setas em vez de barra de rolagem
         float alturaLinha = 20;
         int cabem = Math.Max(1, (int)((y + h - cy - 40) / alturaLinha));
@@ -337,8 +339,8 @@ public class Painel : MonoBehaviour
         for (int i = 0; i < cabem && topo + i < relatorio.Count; i++)
             GUI.Label(new Rect(cx, cy + i * alturaLinha, cw, alturaLinha), relatorio[topo + i]);
         float by = y + h - 34;
-        if (GUI.Button(new Rect(cx, by, 60, 26), "^")) topo -= cabem;
-        if (GUI.Button(new Rect(cx + 66, by, 60, 26), "v")) topo += cabem;
+        if (Entrada.Botao(new Rect(cx, by, 60, 26), "^")) topo -= cabem;
+        if (Entrada.Botao(new Rect(cx + 66, by, 60, 26), "v")) topo += cabem;
         GUI.Label(new Rect(cx + 136, by + 4, 300, 22), relatorio.Count == 0 ? "" : $"linhas {topo + 1}-{Math.Min(relatorio.Count, topo + cabem)} de {relatorio.Count}");
     }
 
@@ -590,6 +592,37 @@ public class Painel : MonoBehaviour
         });
     }
 
+    bool verTopo; string copiado = "";
+
+    /// v1.10.0: as melhores sugestões, prontas para pedir ao Diretor Desportivo. "Copiar" põe o nome na área de
+    /// transferência para colar na pesquisa do jogo (Ctrl+V); a proposta é sempre feita pelo usuário.
+    void DesenharTopo(float x, float y, float w, float h)
+    {
+        var l = Contratacoes.Topo;
+        if (l.Count == 0) { GUI.Label(new Rect(x, y, w, 24), "Ainda sem sugestões: grava o jogo e clica em \"Atualizar sugestoes\"."); return; }
+        GUI.Label(new Rect(x, y, w, 22), copiado.Length > 0 ? $"\"{copiado}\" copiado: cola (Ctrl+V) na pesquisa do jogo, abre a ficha e pede ao Diretor Desportivo."
+                                                            : $"Save de {Contratacoes.TopoData}, verba {Contratacoes.TopoVerba}. Copia o nome, cola na pesquisa do jogo e pede ao Diretor.");
+        y += 24; h -= 24;
+        float passo = Math.Clamp((h - 44) / l.Count, 20f, 26f);
+        string secao = "";
+        float fim = y + h;
+        foreach (var s in l)
+        {
+            if (s.Secao != secao)
+            {
+                secao = s.Secao;
+                if (y + 20 > fim) break;
+                GUI.Label(new Rect(x, y, w, 20), secao == "JA" ? "PARA JOGAR JÁ" : "PROMESSAS"); y += 20;
+            }
+            if (y + passo > fim) break;
+            if (Entrada.Botao(new Rect(x, y, 62, passo - 2), "Copiar")) { GUIUtility.systemCopyBuffer = s.Nome; copiado = s.Nome; }
+            GUI.Label(new Rect(x + 70, y, 250, 22), $"{s.Nome} ({s.Idade}, {s.Clube})");
+            GUI.Label(new Rect(x + 324, y, 170, 22), $"{s.Posicao} {s.Ca}/{s.Pa}");
+            GUI.Label(new Rect(x + 498, y, w - 498, 22), s.Oferta + (s.Nota.Length > 0 ? " | " + s.Nota : ""));
+            y += passo;
+        }
+    }
+
     /// v1.9.0: sugestões de contratação para a tática ativa, a partir do último save gravado.
     void Contratar()
     {
@@ -600,6 +633,7 @@ public class Painel : MonoBehaviour
         Contratacoes.Rodar((linhas, erro) =>
         {
             if (!ocupado) { relatorio.Clear(); relatorio.AddRange(linhas); topo = 0; }
+            if (erro == null) { Contratacoes.LerTopo(); verTopo = true; aberto = true; }
             status = erro ?? (ocupado ? antes : "Contratações prontas. Lista completa: contratacoes.txt (Abrir pasta).");
             Plugin.Log.LogInfo("[Treino] contratações: " + (erro ?? linhas.Count + " linhas"));
         });
