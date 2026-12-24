@@ -167,7 +167,42 @@ def promessas(todos, eu, lista, hoje, verba, com_vendas, teto):
         S.append(t+':'); S += [linha(p) for p in L[:n]] or ['   ninguém']
     S += ['Menor de 18 de outro país: em regra só chega aos 18 (dentro da UE pode ser aos 16). O jogo mostra a data na proposta.',
           'Potencial é teto, não garantia: precisa de jogar, treinar e ter profissionalismo alto.']
-    return S
+    cabe = [p for p in util if custo(p) <= verba]
+    # no topo primeiro quem pode vir já: maior de 18 ou de clube espanhol
+    ja = lambda p: aos18(p) <= hoje or p.club_nation_id == eu.nation_id
+    escolha = sorted(cabe, key=lambda p: not ja(p))[:5]+sorted((p for p in util if verba < custo(p) <= com_vendas), key=lambda p: not ja(p))[:1]+[p for p in util if verba < custo(p) <= com_vendas and not ja(p)][:2]
+    topo = [(p, pos(p), '' if ja(p) else f'só aos 18 ({aos18(p):%m/%Y}) se for de fora da UE') for p in escolha]
+    return S, topo
+
+
+def oferta(p, hoje, fim_epoca, verba):
+    """O que pedir ao Diretor Desportivo."""
+    if p.club_uid is None: return 'sem clube: só contrato'
+    if p.contract and p.contract.end and p.contract.end <= fim_epoca and not p.on_loan:
+        return ('de graça: oferece contrato agora' if hoje.month <= 6 else f'de graça: oferece contrato em 01/{hoje.year+1}')
+    c = clausula(p); v = p.transfer_value if p.transfer_value_state.value == 'ok' else None
+    t = f'paga a cláusula, {dinheiro(c[0])}' if c and (v is None or c[0] <= v*1.25) else f'oferece {dinheiro(v)}, vai até {dinheiro(v*1.25)}'
+    return t if custo(p) <= verba else t+' (vende antes)'
+
+
+def escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba):
+    """sugestoes-topo.txt: uma linha por sugestão, campos separados por tabulação, para o painel do plugin."""
+    L, vistos = [], set()
+    def campo(*c): L.append('\t'.join(str(x).replace('\t', ' ') for x in c))
+    dono = lambda p: (p.loan_parent_club_name if p.on_loan else p.club_short_name or p.club_name) or 'sem clube'
+    for d in dados:
+        for grupo in (sorted(d['gratis']+d['cabe'], key=lambda t: -t[0]), d['venda']):
+            e = next(((n, p) for n, p in grupo if p.uid not in vistos), None)
+            if e: break
+        if not e: continue
+        n, p = e; vistos.add(p.uid)
+        campo('JA', p.name, p.age, dono(p), d['grupo'], p.ability.current, p.ability.potential or '?', oferta(p, hoje, fim_epoca, verba), f"+{n-d['nivel0']:.0f} sobre {d['fraco'].name}")
+    for p, onde, nota in jovens:
+        if p.uid in vistos: continue
+        vistos.add(p.uid)
+        campo('PROMESSA', p.name, p.age, dono(p), onde.split(', ')[0], p.ability.current, p.ability.potential, oferta(p, hoje, fim_epoca, verba), nota)
+    f = Path(saida).with_name('sugestoes-topo.txt'); t = f.with_suffix('.tmp')
+    t.write_text(f'{hoje:%d/%m/%Y}\t{dinheiro(verba)}\n'+'\n'.join(L)+'\n', encoding='utf-8'); os.replace(t, f)
 
 
 def main(origem, saida):
@@ -281,7 +316,8 @@ def main(origem, saida):
     S += ['Como ler: CA = habilidade atual/potencial (0-200). "Nível" já desconta posição fraca e soma atributos da função.',
           f'Filtro: até 32 anos, reputação compatível com o clube, salário atual até {dinheiro(teto)}/semana, sem quem trocou de clube há menos de 5 meses.',
           'Não verifico: interesse real do jogador, vaga de extracomunitário, licença, taxa do agente. O clube costuma pedir acima do valor.']
-    S += promessas(todos, eu, lista, hoje, verba, com_vendas, teto)
+    extra, jovens = promessas(todos, eu, lista, hoje, verba, com_vendas, teto); S += extra
+    escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba)
     saida = Path(saida); tmp = saida.with_suffix('.tmp')
     tmp.write_text('\n'.join(S)+'\n', encoding='utf-8'); os.replace(tmp, saida)
     print('\n'.join(S)); return chaves

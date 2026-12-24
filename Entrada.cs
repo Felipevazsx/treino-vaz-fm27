@@ -14,6 +14,7 @@ internal static class Entrada
     public static Vector2 Rato { get; private set; } = new Vector2(-1, -1);   // coordenadas do IMGUI
     static Vector2? clique;      // clique por tratar, em coordenadas do IMGUI (y para baixo)
     static int quadroDoClique;
+    static float ultimo = -10f;
 
     public static void Atualizar()
     {
@@ -28,13 +29,18 @@ internal static class Entrada
         quadroDoClique = Time.frameCount;
     }
 
-    /// Desenha o botão e devolve true uma única vez por clique. O retorno do GUI.Button é ignorado de propósito.
+    /// Desenha o botão e devolve true uma única vez por clique, venha ele do Input System ou do próprio GUI.Button.
     public static bool Botao(Rect r, string texto)
     {
-        GUI.Button(r, texto);
+        bool nativo = GUI.Button(r, texto);
+        float t = Time.unscaledTime;
+        // o mesmo clique pode chegar pelos dois caminhos (ao carregar e ao largar): só conta o primeiro
+        if (nativo && t - ultimo > 0.6f) { ultimo = t; clique = null; Plugin.Log.LogInfo($"[Treino] botão (jogo): {texto}"); return true; }
         if (Event.current == null || Event.current.type != EventType.Repaint) return false;
         if (!GUI.enabled || clique == null || !r.Contains(clique.Value)) return false;
         clique = null;
+        if (t - ultimo < 0.15f) return false;
+        ultimo = t;
         Plugin.Log.LogInfo($"[Treino] botão: {texto}");
         return true;
     }

@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.10.2 (24/12/2026)
+
+**Painel abre nas indicações de jogadores.** A informação mais procurada passa a ser a primeira; o relatório do treino fica a um clique.
+
 ## 1.10.1 (24/12/2026)
 
 **Teclado e rato voltam a responder no painel.** O FM27 só usa o Input System novo do Unity, por isso os cliques do painel antigo não chegavam. A entrada passa a ser lida diretamente do sistema novo.
