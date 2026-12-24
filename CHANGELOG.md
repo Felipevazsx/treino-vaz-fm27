@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.11.1 (24/12/2026)
+
+**Ficha abre com a referência certa.** A referência passa a ser copiada de um jogador que o jogo já aceita, trocando só o número.
+
 ## 1.11.0 (24/12/2026)
 
 **Abrir a ficha do jogador com um clique.** O plugin envia ao jogo o mesmo evento de quando se clica num nome, para não ser preciso copiar e procurar.
