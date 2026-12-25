@@ -29,14 +29,14 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.14.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.15.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
     internal static Config Cfg = new();
     internal static string Pasta;
 
-    internal static bool AnteciparOnze = true;
+    internal static bool AnteciparOnze = true, InstruirRival = true;
     public override void Load()
     {
         Log = base.Log;
@@ -45,6 +45,7 @@ public class Plugin : BasePlugin
         Leitor.Paralelo = Config.Bind("Velocidade", "JogadoresAoMesmoTempo", 6, "v1.9.0: quantos jogadores são lidos ao mesmo tempo (1 = como antes; máx. 12). Baixa se o jogo engasgar durante o ciclo.").Value;
         Contratacoes.Python = Config.Bind("Contratacoes", "Python", Contratacoes.Python, "Python do Tactics Lab, usado para ler o save.").Value;
         Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
+        InstruirRival = Config.Bind("Escalacao", "InstrucoesAoAdversario", true, "v1.15.0: depois de pôr o onze, dá também as instruções ao adversário (só preenche as caixas vazias).").Value;
         AnteciparOnze = Config.Bind("Escalacao", "AnteciparOnze", true, "v1.14.0: calcula o onze em segundo plano sempre que o jogo grava, para o botão ser quase imediato.").Value;
         Escalacao.Script = Config.Bind("Escalacao", "Script", Escalacao.Script, "v1.12.0: script que lê o último save e sugere o onze e o banco.").Value;
         Cfg.IdadeMaxDupla = Config.Bind("Intensidade", "IdadeMaximaDupla", 23, "Até esta idade, com risco baixo e boa condição, treina em Dupla Intensidade.").Value;
@@ -124,6 +125,7 @@ public class Painel : MonoBehaviour
                     }
                     else if (cmd.StartsWith("escal")) Escalar();
                     else if (cmd.StartsWith("ponze")) PorOnze();        // põe o último onze calculado, sem reler o save
+                    else if (cmd.StartsWith("adversario")) InstruirAdversario(cmd.Contains("ler"));
                     else if (cmd.StartsWith("desfazer")) DesfazerOnze();
                     else if (cmd.StartsWith("espiar tatica")) EspiaoTatica.Ligar();
                     else if (cmd.StartsWith("espiar")) EspiaoDiretor.Ligar();
@@ -651,10 +653,11 @@ public class Painel : MonoBehaviour
     {
         if (Escalacao.Lista.Count == 0) { GUI.Label(new Rect(x, y, w, 24), Contratacoes.ARodar ? "A ler o save..." : "Ainda sem onze: grava o jogo e clica em ESCALAR ONZE."); return; }
         GUI.Label(new Rect(x, y, w, 22), $"{Escalacao.Jogo}  |  save de {Escalacao.Data}  |  {Escalacao.Jovens} jovens da casa no onze" + (Contratacoes.ARodar ? "  |  A ATUALIZAR..." : ""));
-        GUI.enabled = Escalacao.PodeDesfazer && !ocupado;
+        GUI.enabled = (Escalacao.PodeDesfazer || Adversario.PodeDesfazer) && !ocupado;
         if (Entrada.Botao(new Rect(x + w - 150, y - 2, 150, 24), "DESFAZER ONZE")) DesfazerOnze();
         GUI.enabled = true;
         y += 26; h -= 26;
+        if (rival != "") { GUI.Label(new Rect(x, y, w, 36), rival); y += 38; h -= 38; }
         float meio = w / 2, ya = y, yb = y, fim = y + h;
         GUI.Label(new Rect(x, ya, meio, 20), "ONZE"); ya += 20;
         string tipo = "";
@@ -684,7 +687,7 @@ public class Painel : MonoBehaviour
         if (Escalacao.ACalcular) { porNoFim = true; status = "Onze: a acabar de ler o save, ponho a equipa assim que terminar..."; return; }
         if (Contratacoes.ARodar) { status = "Onze: espera que as contratações acabem de ler o save e clica outra vez."; return; }
         long save = Escalacao.SaveMaisRecente();
-        if (save != 0 && save == Escalacao.SaveLido && Escalacao.Lista.Count > 0)
+        if (save != 0 && save == Escalacao.SaveLido && Escalacao.Lista.Count > 0 && (!Plugin.InstruirRival || File.Exists(Path.Combine(Plugin.Pasta, "escalacao-adversario.txt"))))
         {
             status = "Onze: o save já estava lido, a pôr na tática...";
             Escalacao.GravarLugares((ok, mudou) => { if (ok && !mudou) PorOnze(); else CalcularOnze(true); });   // tática mexida desde então: refaz a conta
@@ -725,9 +728,43 @@ public class Painel : MonoBehaviour
         if (ocupado) { if (vez < 90) Dados.Depois(2f, () => PorOnze(vez + 1)); else status = "Onze calculado, mas o treino ainda está a correr. Clica outra vez no fim."; return; }
         ocupado = true;
         if (Escalacao.Lista.Count == 0) Escalacao.Ler();
-        Escalacao.Aplicar(p => status = p, FimOnze);
+        // v1.15.0: com o onze na tática, dá também as instruções ao adversário
+        Escalacao.Aplicar(p => status = p, s =>
+        {
+            FimOnze(s);
+            if (Plugin.InstruirRival && s.StartsWith("ONZE NA TÁTICA")) InstruirAdversario(false, s);
+        });
     }
-    void DesfazerOnze() { if (ocupado) return; ocupado = true; status = "A desfazer o onze..."; Escalacao.Desfazer(FimOnze); }
+    string rival = "";
+    void InstruirAdversario(bool soLer, string antes = null)
+    {
+        if (ocupado) return;
+        ocupado = true; status = "Adversário: a ler o onze previsto...";
+        void Acabar(string r) { rival = r; if (antes != null) Plugin.Log.LogInfo("[Treino] " + r); FimOnze(antes == null ? r : antes + (r.Contains("confirmadas") ? " Adversário: instruções dadas." : " Adversário: vê a nota em baixo.")); }
+        ComTatica(t =>
+        {
+            if (t == null) Acabar("ADVERSÁRIO: o jogo não entregou a tática, não dei instruções.");
+            else if (soLer) Adversario.SoLer(t, Acabar);
+            else Adversario.Aplicar(t, p => status = p, Acabar);
+        });
+    }
+    static void ComTatica(System.Action<SI.Core.TypedValue> feito) => Leitor.Equipes(l =>
+    {
+        var eq = l.FirstOrDefault(x => x.Principal);
+        if (eq == null) feito(null); else Tatica.Referencia(eq, feito);
+    });
+
+    void DesfazerOnze()
+    {
+        if (ocupado) return;
+        ocupado = true; status = "A desfazer o onze...";
+        if (!Adversario.PodeDesfazer) { Escalacao.Desfazer(FimOnze); return; }
+        ComTatica(t =>
+        {
+            if (t == null) { FimOnze("Onze: o jogo não entregou a tática."); return; }
+            Adversario.Desfazer(t, r => { rival = r; if (Escalacao.PodeDesfazer) Escalacao.Desfazer(s => FimOnze(s + " " + r)); else FimOnze(r); });
+        });
+    }
     void FimOnze(string s) { ocupado = false; status = s; Plugin.Log.LogInfo("[Treino] " + s); }
 
     /// Abre a ficha e fecha o painel para ela se ver. Se não der, deixa o nome copiado e diz porquê.

@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.15.0 (25/12/2026)
+
+**Instruções ao adversário.** Lê o onze previsto do rival e escolhe pressão, marcação e desarme para cada jogador.
+
 ## 1.14.0 (25/12/2026)
 
 **Onze calculado logo depois de gravar.** A conta corre em segundo plano quando há um save novo, para o botão não ter de esperar.
