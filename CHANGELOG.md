@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.13.2 (25/12/2026)
+
+**Pôr o onze na tática.** Troca os jogadores lugar a lugar e confirma cada um. O lugar passa a ir dentro da escolha: fora dela o jogo assumia sempre o lugar 0.
+
 ## 1.12.0 (25/12/2026)
 
 **Sugestão de onze e banco.** Calcula o melhor onze para o próximo jogo, com pelo menos 3 jovens da casa, e mostra quem não pode começar e porquê.

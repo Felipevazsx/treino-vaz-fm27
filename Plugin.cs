@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.12.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.13.2")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -120,11 +120,9 @@ public class Painel : MonoBehaviour
                         if (int.TryParse(cmd.Substring(5).Trim(), out int nf) && nf >= 1 && nf <= Contratacoes.Topo.Count) AbrirFicha(Contratacoes.Topo[nf - 1]);
                     }
                     else if (cmd.StartsWith("escal")) Escalar();
-                    else if (cmd.StartsWith("trocar"))   // ensaio: "trocar 4 8" troca dois lugares do onze; repetir desfaz
-                    {
-                        var n = cmd.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(z => int.TryParse(z, out int k) ? k : -1).ToArray();
-                        if (n.Length == 2) { ocupado = true; Escalacao.Trocar(n[0], n[1], r => { ocupado = false; status = r; Plugin.Log.LogInfo("[Treino] " + r); }); }
-                    }
+                    else if (cmd.StartsWith("ponze")) PorOnze();        // põe o último onze calculado, sem reler o save
+                    else if (cmd.StartsWith("desfazer")) DesfazerOnze();
+                    else if (cmd.StartsWith("espiar tatica")) EspiaoTatica.Ligar();
                     else if (cmd.StartsWith("espiar")) EspiaoDiretor.Ligar();
                     else if (cmd.StartsWith("catalogo"))
                     {
@@ -645,11 +643,14 @@ public class Painel : MonoBehaviour
         }
     }
 
-    /// v1.12.0: onze à esquerda, banco e indisponíveis à direita. É só a sugestão: quem põe em campo é o usuário.
+    /// v1.12.0: onze à esquerda, banco e indisponíveis à direita. Desde a v1.13.0 o botão também põe o onze na tática; o jogo começa sempre pela mão do usuário.
     void DesenharOnze(float x, float y, float w, float h)
     {
         if (Escalacao.Lista.Count == 0) { GUI.Label(new Rect(x, y, w, 24), Contratacoes.ARodar ? "A ler o save..." : "Ainda sem onze: grava o jogo e clica em ESCALAR ONZE."); return; }
         GUI.Label(new Rect(x, y, w, 22), $"{Escalacao.Jogo}  |  save de {Escalacao.Data}  |  {Escalacao.Jovens} jovens da casa no onze" + (Contratacoes.ARodar ? "  |  A ATUALIZAR..." : ""));
+        GUI.enabled = Escalacao.PodeDesfazer && !ocupado;
+        if (Entrada.Botao(new Rect(x + w - 150, y - 2, 150, 24), "DESFAZER ONZE")) DesfazerOnze();
+        GUI.enabled = true;
         y += 26; h -= 26;
         float meio = w / 2, ya = y, yb = y, fim = y + h;
         GUI.Label(new Rect(x, ya, meio, 20), "ONZE"); ya += 20;
@@ -680,13 +681,25 @@ public class Painel : MonoBehaviour
         verOnze = true; aberto = true;
         string antes = status;
         status = "Onze: a ler o último save gravado (cerca de 1 minuto)...";
-        Contratacoes.Executar(Escalacao.Script, "escalacao.txt", (linhas, erro) =>
+        Escalacao.GravarLugares(() => Contratacoes.Executar(Escalacao.Script, "escalacao.txt", (linhas, erro) =>
         {
             if (erro == null) try { Escalacao.Ler(); } catch (Exception e) { erro = "Onze: " + e.Message; }
-            status = erro ?? (ocupado ? antes : "Onze pronto. Vale para o último save gravado: grava antes de cada jogo.");
+            status = erro ?? (ocupado ? antes : "Onze calculado, a pôr na tática...");
             Plugin.Log.LogInfo("[Treino] onze: " + (erro ?? $"{Escalacao.Lista.Count} jogadores para {Escalacao.Jogo}"));
-        });
+            if (erro == null) PorOnze();
+        }));
     }
+
+    /// Se um ciclo de treino estiver a correr, espera que acabe (até 3 minutos) para não misturar as duas coisas.
+    void PorOnze(int vez = 0)
+    {
+        if (ocupado) { if (vez < 90) Dados.Depois(2f, () => PorOnze(vez + 1)); else status = "Onze calculado, mas o treino ainda está a correr. Clica outra vez no fim."; return; }
+        ocupado = true;
+        if (Escalacao.Lista.Count == 0) Escalacao.Ler();
+        Escalacao.Aplicar(p => status = p, FimOnze);
+    }
+    void DesfazerOnze() { if (ocupado) return; ocupado = true; status = "A desfazer o onze..."; Escalacao.Desfazer(FimOnze); }
+    void FimOnze(string s) { ocupado = false; status = s; Plugin.Log.LogInfo("[Treino] " + s); }
 
     /// Abre a ficha e fecha o painel para ela se ver. Se não der, deixa o nome copiado e diz porquê.
     void AbrirFicha(Contratacoes.Sugestao s)

@@ -24,6 +24,18 @@ def posicao(mask):
     return BASE.get(mask & ~0x300000)
 
 
+LUGARES = None      # escalacao-lugares.txt: posições com e sem bola lidas do jogo pelo plugin (lugar, máscara com, máscara sem)
+
+
+def sem_bola_do_jogo(com, brutas):
+    """Posição sem bola de cada lugar, tal como o jogo a mostra, ou None. Em 25/12/2026 o índice do save trocava 3 lugares
+    (dizia Litherland lateral direito; no jogo era o Beltrán). Só vale se for a mesma tática: mesmas posições com bola e a mesma formação sem bola."""
+    try: L = sorted(tuple(map(int, l.split('\t'))) for l in Path(LUGARES).read_text(encoding='utf-8').splitlines() if l.strip())
+    except Exception: return None
+    sem = [posicao(x[2]) for x in L]
+    if [x[0] for x in L] == list(range(11)) and [posicao(x[1]) for x in L] == com and None not in sem and sorted(sem) == sorted(map(str, brutas)): return sem
+
+
 def postos(tatica):
     """[(posição com bola, função, posição sem bola)] da tática ativa; a função só vem se o Lab conhece a tática."""
     s = list(tatica.slots)
@@ -32,7 +44,7 @@ def postos(tatica):
     if sorted(i for i in indice if i is not None) != list(range(11)):
         indice = list(range(11))
     # o índice diz a que posto sem bola este jogador vai
-    sem = [posicao(s[i].out_of_possession_mask) for i in indice]
+    sem = sem_bola_do_jogo(com, [posicao(x.out_of_possession_mask) for x in s]) or [posicao(s[i].out_of_possession_mask) for i in indice]
     funcoes = [None]*11
     nome = (tatica.name or '').lower()
     for chave, arq in (('muralha', 'Muralha-completa-Girona'), ('m2 ', 'M2-onze-da-M1-Girona'), ('m1 ', 'M1-Girona')):
@@ -206,6 +218,7 @@ def escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba, ficha):
 
 
 def main(origem, saida):
+    global LUGARES; LUGARES = Path(saida).with_name('escalacao-lugares.txt')
     import desktop_save_compat
     desktop_save_compat.install()
     import fmsave

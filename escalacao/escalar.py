@@ -126,6 +126,7 @@ def banco(r):
 
 
 def main(origem, saida):
+    C.LUGARES = Path(saida).with_name('escalacao-lugares.txt')      # antes de escolher: posições sem bola lidas do jogo
     d = origem if isinstance(origem, dict) else ler(origem); r = escolher(d); E, val = r['E'], r['val']; B = banco(r)
     adv = f"{d['adversario'][0] or '?'} ({'casa' if d['adversario'][1] else 'fora'}, {d['jogo'].date:%d/%m})" if d['jogo'] else 'sem jogo marcado'
     n = sum(r['jovem'](E[j]) for j in r['onze'])

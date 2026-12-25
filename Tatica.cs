@@ -81,6 +81,46 @@ internal static class Tatica
         });
     }
 
+    /// Quem está em cada lugar da convocatória (0 a 10 = onze, 11 em diante = banco). Leve: não lê funções. Lugares vazios não vêm.
+    public static void Selecao(Equipe eq, int quantos, Action<TypedValue, List<(int Indice, long Id, long Posicao, TypedValue Pessoa)>> pronto)
+        => Referencia(eq, tatica =>
+        {
+            var lista = new List<(int, long, long, TypedValue)>();
+            if (tatica == null) { pronto(null, lista); return; }
+            string e = NovoEscopo();
+            for (int k = 0; k < quantos; k++)
+            {
+                string sl = Slot(e, true, k);
+                Segurar(sl + ".TeamSelectionIndex", TypedValue.Create(k)); Segurar(sl + ".teamselectionindex", TypedValue.Create(k));
+                Segurar(sl + ".InPossession", TypedValue.Create(true)); Segurar(sl + ".inpossession", TypedValue.Create(true));
+                Segurar(sl + ".T", tatica);
+            }
+            LerTodos(Enumerable.Range(0, quantos).Select(k => Slot(e, true, k) + ".T.PositionFromTeamSelectionIndex").ToList(), v =>
+            {
+                for (int k = 0; k < quantos; k++)
+                {
+                    var pos = Pegar(v, Slot(e, true, k) + ".T.PositionFromTeamSelectionIndex");
+                    var pessoa = Campo(pos, CampoJogadorNoLugar);
+                    if (RefCampo(pessoa, CampoIdPessoa) is long id && id > 0) lista.Add((k, id, Numero(Campo(pos, CampoPosicao)) ?? 0, TypedValue.CreateCopyFrom(pessoa)));
+                }
+                pronto(tatica, lista);
+            }, 2f);
+        });
+
+    /// Só a referência da tática ativa, com o mesmo contexto que `Lugares` segura (sem ele o jogo devolve vazio).
+    public static void Referencia(Equipe eq, Action<TypedValue> pronto)
+    {
+        string e = NovoEscopo();
+        LerTodos(new[] { "Human", "Human.Team.IsFirstTeam" }, topo =>
+        {
+            Segurar(e + ".Human", Pegar(topo, "Human"));
+            Segurar(e + ".Boolean", Pegar(topo, "Human.Team.IsFirstTeam"));
+            Segurar(e + ".InPossession", Pegar(topo, "Human.Team.IsFirstTeam"));
+            Segurar(e + ".team", eq.Ref);
+            LerTodos(new[] { e + ".team.Tactic" }, v => pronto(Pegar(v, e + ".team.Tactic")));
+        });
+    }
+
     static string Slot(string e, bool comBola, int k) => $"{e}.Slot{(comBola ? "I" : "O")}{k}";
 
     static string Escolhida(TypedValue dropdown)
