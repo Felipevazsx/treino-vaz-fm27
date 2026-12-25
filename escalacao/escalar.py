@@ -28,7 +28,8 @@ def _jogo(caminho):
         f = min((f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje), key=lambda f: f.date, default=None)
         if f is None: return None
         casa = f.home_team_id == eq
-        return dict(data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(f.away_team_id if casa else f.home_team_id))
+        return dict(data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(f.away_team_id if casa else f.home_team_id),
+                    clube_adv=next((c.uid for c in clubes.values() for t in c.teams if t.team_id == (f.away_team_id if casa else f.home_team_id)), None))
 
 
 def ler(origem):
@@ -53,7 +54,7 @@ def ler(origem):
         g = json.loads(out.decode('utf-8'))
     finally: shutil.rmtree(pasta, ignore_errors=True)
     d.update(save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
-             adversario=(g['adversario'], g['casa']) if g else None)
+             adversario=(g['adversario'], g['casa']) if g else None, rivais=d.pop('por_clube').get(g['clube_adv'] if g else None, []))
     return d
 
 
@@ -64,7 +65,11 @@ def _jogadores(caminho):
         hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
         eu = clubes[s.managed_clubs()[0].club_uid]; eq = eu.teams[0].team_id
         gen = lambda u: clubes[u].gender.raw if u in clubes and clubes[u].gender else None
-        todos = [p for p in s.players() if p.name and p.ability.current and p.ability.current >= 80
+        gente = [p for p in s.players() if p.name]
+        por_clube = collections.defaultdict(list)          # para as instruções ao adversário: só se sabe qual é quando o calendário acabar
+        for p in gente:
+            if p.club_uid is not None: por_clube[p.club_uid].append(p)
+        todos = [p for p in gente if p.ability.current and p.ability.current >= 80
                  and (p.club_uid is None or gen(p.team_club_uid or p.club_uid) == eu.gender.raw)]
         meus = [p for p in todos if p.club_uid == eu.uid or p.team_id == eq]
         ids = {p.uid for p in meus}
@@ -83,9 +88,9 @@ def _jogadores(caminho):
         tatica = min((t for t in s.tactics() if t.team_id == eq), key=lambda t: t.index)
         atual = [x for x in s.selections() if x.team_id == eq]
         try:
-            reg = s._context.player_records(); ficha = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items() if u in ids}
+            reg = s._context.player_records(); ficha = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items()}
         except Exception: ficha = {}
-    return dict(hoje=hoje, clube=eu.uid, nome=eu.name, eq=eq, todos=todos, meus=meus, minutos=minutos, lesao=lesao, recente=recente, tatica=tatica, atual=atual, ficha=ficha)
+    return dict(hoje=hoje, clube=eu.uid, nome=eu.name, eq=eq, todos=todos, meus=meus, minutos=minutos, lesao=lesao, recente=recente, tatica=tatica, atual=atual, ficha=ficha, por_clube=por_clube)
 
 
 def rotulo(c):
@@ -179,6 +184,30 @@ def vagas(d):
     return min(n, 15) if n >= 5 else BANCO
 
 
+def instrucoes(d, r):
+    """Uma linha por jogador do clube adversário: ficha, nome, pé (1 = forçar o pé mais fraco), pressão, marcação, desarme suave, motivo.
+    Pressão e marcação vão como nota (0 = não): é o plugin que escolhe as mais altas entre os que vão mesmo jogar.
+    Regras de futebol, ainda não medidas no motor. Poucas de propósito: cada instrução pesa na complexidade da tática."""
+    media = lambda *v: sum(v)/len(v)
+    veloz = lambda p: media(p.attributes.pace, p.attributes.acceleration)
+    z = [veloz(r['E'][j]) for i, j in enumerate(r['onze']) if r['chaves'][i][0] == 'DC']
+    limite = min(z) if z else 0
+    L = []
+    for p in d.get('rivais', []):
+        a, u = p.attributes, d['ficha'].get(p.uid)
+        if a is None or not u: continue
+        gr = C.fam(p, 'GK') >= 15; mot = []
+        pe = int(not gr and abs((p.left_foot or 0)-(p.right_foot or 0)) >= 6 and min(p.left_foot or 0, p.right_foot or 0) <= 12)
+        if pe: mot.append('pé fraco: '+('esquerdo' if p.left_foot < p.right_foot else 'direito'))
+        saida = media(a.composure, a.first_touch, a.passing, a.decisions)         # como sai a jogar sob pressão
+        press = round(20-saida, 1) if saida < 13 else 0
+        perigo = media(a.off_the_ball, a.first_touch, max(a.finishing, a.vision))
+        marca = round(perigo, 1) if not gr and veloz(p) <= limite else 0          # colar num mais rápido do que os teus zagueiros abre as costas
+        suave = int(not gr and media(a.dribbling, a.agility, veloz(p)) >= 14)     # driblador rápido: não ir ao chão
+        L.append((u, p.name, pe, press, marca, suave, ', '.join(mot)))
+    return L
+
+
 def main(origem, saida):
     C.LUGARES = Path(saida).with_name('escalacao-lugares.txt')      # antes de escolher: posições sem bola lidas do jogo
     d = origem if isinstance(origem, dict) else ler(origem); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
@@ -205,7 +234,8 @@ def main(origem, saida):
         j = pos.get(x.player_uid); S.append(f"  {rotulo(r['chaves'][x.slot]):<27} {x.player_name}" + (f" | nível {val[x.slot][j]:.0f}" if j is not None else ' | '+r['fora'].get(x.player_uid, 'fora do elenco principal')) + ('' if j is None or j in r['onze'] else '  <- sai'))
     if len(at) == 11 and all(x.player_uid in pos for x in at): S.append(f"  soma {sum(val[x.slot][pos[x.player_uid]] for x in at):.0f}; sugerido {r['total']:.0f}; sem a regra dos jovens {r['livre_v']:.0f}")
     saida = Path(saida)
-    for f, l in ((saida, S), (saida.with_name('escalacao-painel.txt'), T)):
+    A = [T[0]]+['\t'.join(map(str, x)) for x in instrucoes(d, r)]
+    for f, l in ((saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
         t = f.with_suffix('.tmp'); t.write_text('\n'.join(l)+'\n', encoding='utf-8'); os.replace(t, f)
     return d, r, B, S
 

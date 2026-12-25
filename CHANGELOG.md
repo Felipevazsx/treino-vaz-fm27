@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.15.3 (25/12/2026)
+
+**Instruções enviadas uma de cada vez.** Quando chegavam várias no mesmo instante o jogo só aceitava a primeira. Passam a ir espaçadas e são confirmadas numa releitura.
+
 ## 1.15.2 (25/12/2026)
 
 **Forma de escrita das instruções ao adversário.** Acerta o formato das instruções com base no que foi gravado e para se o jogo mudar outra caixa.

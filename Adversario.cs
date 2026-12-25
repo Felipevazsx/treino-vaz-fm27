@@ -157,6 +157,14 @@ internal static class Adversario
         catch (Exception e) { Plugin.Log.LogError("[Treino] adversário: " + e); }
     }
 
+    /// Uma de cada vez: se chegarem várias no mesmo instante, o jogo só aceita a primeira (visto em 25/12/2026).
+    static void EscreverTodas(List<(LinhaRival X, int C, int O)> q, int f, float espaco, Action depois, int i = 0)
+    {
+        if (i >= q.Count) { depois(); return; }
+        Escrever(q[i].X, q[i].C, q[i].O, f);
+        Depois(espaco, () => EscreverTodas(q, f, espaco, depois, i + 1));
+    }
+
     static void Relatar(List<LinhaRival> l, Dictionary<long, Rival> q)
     {
         var s = new StringBuilder();
@@ -213,7 +221,8 @@ internal static class Adversario
             }));
 
             passo("Adversário: a experimentar a primeira instrução...");
-            Experimentar(forma >= 0 ? forma : 0);
+            int primeira = forma >= 0 ? forma : 2, tentadas = 0;      // a 2 foi a que o jogo aceitou
+            Experimentar(primeira);
 
             void Experimentar(int f) { Escrever(fila[0].X, fila[0].C, fila[0].O, f); Conferir(fila.Take(1).ToList(), 1, mal =>
             {
@@ -222,13 +231,20 @@ internal static class Adversario
                 var fora = ultima == null ? null : ultima.SelectMany(y => Enumerable.Range(0, 4).Where(c => (y.Id != fila[0].X.Id || c != fila[0].C)
                     && l.FirstOrDefault(z => z.Id == y.Id) is LinhaRival z0 && Numero(z0.Valor[c]) != Numero(y.Valor[c])).Select(c => $"{Titulos[c]} de {quem.GetValueOrDefault(y.Id)?.Nome}")).FirstOrDefault();
                 if (fora != null) { forma = -1; fim($"ADVERSÁRIO: o jogo mudou {fora} em vez do que pedi. Parei: usa Limpar Instruções no jogo."); return; }
-                if (mal.Count > 0 && f + 1 < Formas) { Experimentar(f + 1); return; }
+                if (mal.Count > 0 && ++tentadas < Formas) { Experimentar((f + 1) % Formas); return; }
                 if (mal.Count > 0) { forma = -1; fim("ADVERSÁRIO: o jogo não guardou a instrução, não dei mais nenhuma. Fica registado para eu corrigir."); return; }
                 passo($"Adversário: a pôr {fila.Count} instruções...");
                 forma = f; feitas.AddRange(fila.Select(z => (z.X.Id, z.C)).Where(z => !feitas.Contains(z)));
-                foreach (var z in fila.Skip(1)) Escrever(z.X, z.C, z.O, f);
-                Conferir(fila, 0, mal2 =>
+                Ronda(fila.Skip(1).ToList(), 0);
+
+                // o que não ficou volta a ser escrito, mais devagar, num contexto novo
+                void Ronda(List<(LinhaRival X, int C, int O)> q, int n) => EscreverTodas(q, f, n == 0 ? .35f : 1f, () => Conferir(fila, 1, mal2 =>
                 {
+                    if (mal2.Count > 0 && n < 2 && ultima != null)
+                    {
+                        passo($"Adversário: a repetir {mal2.Count} instruções...");
+                        Ronda(mal2.Select(m => (ultima.FirstOrDefault(y => y.Id == m.X.Id) ?? m.X, m.C, m.O)).ToList(), n + 1); return;
+                    }
                     foreach (var m in mal2) Plugin.Log.LogWarning($"[Treino] adversário: não ficou {Titulos[m.C]} em {quem[m.X.Id].Nome}");
                     string Nomes(int c) => string.Join(", ", fila.Except(mal2).Where(f => f.C == c).Select(f => quem[f.X.Id].Nome));
                     int pes = fila.Except(mal2).Count(f => f.C == Pe);
@@ -238,7 +254,7 @@ internal static class Adversario
                     if (pes > 0) p.Add($"pé mais fraco em {pes}");
                     if (Nomes(Desarmar) != "") p.Add("desarme suave em " + Nomes(Desarmar));
                     fim($"ADVERSÁRIO: {fila.Count - mal2.Count} instruções confirmadas ({string.Join("; ", p)})" + (mal2.Count > 0 ? $", {mal2.Count} não ficaram" : "") + (ja > 0 ? $"; {ja} já tinham valor" : "") + ".");
-                });
+                }));
             }); }
         });
     }
@@ -248,11 +264,10 @@ internal static class Adversario
     {
         if (l == null) { fim("Instruções ao adversário: " + erro + ", usa Limpar Instruções no jogo."); return; }
         var q = feitas.Where(f => l.Any(x => x.Id == f.Id)).ToList(); feitas.Clear();
-        foreach (var (id, c) in q) Escrever(l.First(x => x.Id == id), c, 0, Math.Max(0, forma));
-        Depois(0.8f, () => LerLinhas(tatica, (n, _) =>
+        EscreverTodas(q.Select(z => (l.First(x => x.Id == z.Id), z.Campo, 0)).ToList(), forma >= 0 ? forma : 2, .35f, () => Depois(0.8f, () => LerLinhas(tatica, (n, _) =>
         {
             int mal = q.Count(f => n == null || Numero(n.FirstOrDefault(x => x.Id == f.Id)?.Valor[f.Campo]) != 0);
             fim(mal == 0 ? "Instruções ao adversário retiradas." : $"{mal} instruções ao adversário não saíram: usa Limpar Instruções no jogo.");
-        }));
+        })));
     });
 }

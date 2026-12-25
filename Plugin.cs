@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.15.2")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.15.3")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -740,7 +740,7 @@ public class Painel : MonoBehaviour
     {
         if (ocupado) return;
         ocupado = true; status = "Adversário: a ler o onze previsto...";
-        void Acabar(string r) { rival = r; if (antes != null) Plugin.Log.LogInfo("[Treino] " + r); FimOnze(antes == null ? r : antes + (r.Contains("confirmadas") ? " Adversário: instruções dadas." : " Adversário: vê a nota em baixo.")); }
+        void Acabar(string r) { rival = r; if (antes != null) Plugin.Log.LogInfo("[Treino] " + r); FimOnze(antes == null ? r : antes + (r.Contains("confirmadas") && !r.Contains("não ficaram") ? " Adversário: instruções dadas." : " Adversário: vê a nota em baixo.")); }
         ComTatica(t =>
         {
             if (t == null) Acabar("ADVERSÁRIO: o jogo não entregou a tática, não dei instruções.");
