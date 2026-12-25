@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.15.1 (25/12/2026)
+
+**Gravador de valores para aprender formatos do jogo.** Ferramenta de diagnóstico, só ligada por comando, que regista os valores que o jogo escreve ao mexer numa caixa.
+
 ## 1.15.0 (25/12/2026)
 
 **Instruções ao adversário.** Lê o onze previsto do rival e escolhe pressão, marcação e desarme para cada jogador.

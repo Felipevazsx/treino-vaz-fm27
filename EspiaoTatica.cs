@@ -26,6 +26,8 @@ internal static class EspiaoTatica
         var h = new Harmony("vaz.fm27.treino.espiaotatica");
         Um(h, AccessTools.Method(typeof(GameInteropSubsystem), nameof(GameInteropSubsystem.SendEvent), new[] { typeof(uint), typeof(InteropReference), typeof(TypedValue) }), nameof(Baixo));
         Um(h, AccessTools.Method(typeof(EventSubsystem), nameof(EventSubsystem.SendEvent), new[] { typeof(EventBase) }), nameof(Alto));
+        // v1.15.1: valores escritos diretamente num canal (instruções ao adversário e outras caixas)
+        Um(h, AccessTools.Method(typeof(GameInteropSubsystem), nameof(GameInteropSubsystem.UpdateChannelData)), nameof(Canal));
         Plugin.Log.LogInfo("[Treino] espião da tática ligado por 2 minutos");
     }
 
@@ -48,6 +50,11 @@ internal static class EspiaoTatica
     static void Baixo(uint __0, InteropReference __1, TypedValue __2)
     {
         try { if (Escuta()) Anotar($"BAIXO {__0} alvo[{Ids(__1)}] dado {Dados.Descrever(__2)}"); } catch { }
+    }
+
+    static void Canal(TypedValue __1)
+    {
+        try { if (Escuta()) Anotar($"CANAL {__1?.Get()?.GetIl2CppType()?.FullName} dado {Dados.Descrever(__1)}"); } catch { }
     }
 
     static void Alto(EventBase __0)

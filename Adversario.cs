@@ -25,12 +25,12 @@ internal static class Adversario
     sealed record Rival(string Nome, bool Pe, double Pressao, double Marca, bool Suave);
     sealed class LinhaRival
     {
-        public string Escopo; public long Id, Posicao; public string Nome;
+        public string Escopo; public TypedValue Bruta; public long Id, Posicao; public string Nome;
         public readonly TypedValue[] Valor = new TypedValue[4];
-        public readonly List<(long Numero, string Texto)>[] Opcoes = new List<(long, string)>[4];
+        public readonly List<(long Numero, string Texto, TypedValue Bruto)>[] Opcoes = new List<(long, string, TypedValue)>[4];
     }
 
-    static readonly List<(long Id, int Campo, TypedValue Antes)> feitas = new();
+    static readonly List<(long Id, int Campo)> feitas = new();
     public static bool PodeDesfazer => feitas.Count > 0;
 
     static (string Jogo, Dictionary<long, Rival> Quem) Regras()
@@ -46,7 +46,7 @@ internal static class Adversario
     }
 
     /// Todos os números e textos dentro de um valor, sem depender do formato exato da lista de opções.
-    static void Juntar(TypedValue v, List<long> numeros, List<string> textos, int prof = 0)
+    static void Juntar(TypedValue v, List<TypedValue> numeros, List<string> textos, int prof = 0)
     {
         if (v == null || v.IsNull || prof > 4) return;
         var rec = ComoRegistro(v);
@@ -54,7 +54,7 @@ internal static class Adversario
         if (ComoLista(v) != null) { foreach (var x in Linhas(v)) Juntar(x, numeros, textos, prof + 1); return; }
         string t = Texto(v);
         if (t == null || t is "True" or "False") return;
-        if (Numero(v) is long n) numeros.Add(n); else if (t.Trim().Length > 0) textos.Add(LimparNome(t));
+        if (Numero(v) is long) numeros.Add(TypedValue.CreateCopyFrom(v)); else if (t.Trim().Length > 0) textos.Add(LimparNome(t));
     }
 
     /// Lê as linhas do onze previsto, sempre num contexto novo.
@@ -76,7 +76,7 @@ internal static class Adversario
                 for (int i = 0; i < linhas.Count; i++)
                 {
                     Segurar($"{e}.L{i}.linha", linhas[i]);
-                    foreach (var c in new[] { "Index", "Position", "player", "name" }) cam.Add($"{e}.L{i}.linha.{c}");
+                    foreach (var c in Campos.Concat(new[] { "Index", "Position", "player", "name" })) cam.Add($"{e}.L{i}.linha.{c}");
                 }
                 LerTodos(cam, v =>
                 {
@@ -91,9 +91,11 @@ internal static class Adversario
                         foreach (var n in new[] { "teamselectionindex", "TeamSelectionIndex" }) Segurar($"{s}.{n}", C("Index"), 60f);
                         foreach (var n in new[] { "positionmask", "PositionMask" }) Segurar($"{s}.{n}", C("Position"), 60f);
                         Segurar(s + ".tableselection", TypedValue.Create(0), 60f);
-                        Segurar(s + ".T", tatica, 60f);
-                        r.Add(new LinhaRival { Escopo = s, Id = q, Posicao = p, Nome = LimparNome(Texto(C("name"))) });
-                        foreach (var c in Campos) { ler.Add($"{s}.T.{c}"); ler.Add($"{s}.T.{c}Options"); }
+                        Segurar(s + ".T", tatica, 60f); Segurar(s + ".tactic", tatica, 60f); Segurar(s + ".binding", linhas[i], 60f);
+                        var nova = new LinhaRival { Escopo = s, Bruta = linhas[i], Id = q, Posicao = p, Nome = LimparNome(Texto(C("name"))) };
+                        // o valor atual está na própria linha; em Tactic.* o jogo só aceita escrever (lido, vem vazio: visto na v1.15.0)
+                        for (int c = 0; c < 4; c++) { nova.Valor[c] = C(Campos[c]); ler.Add($"{s}.T.{Campos[c]}Options"); }
+                        r.Add(nova);
                     }
                     if (r.Count == 0) { pronto(null, "não percebi as linhas do onze previsto"); return; }
                     LerTodos(ler, w =>
@@ -101,11 +103,10 @@ internal static class Adversario
                         foreach (var x in r)
                             for (int c = 0; c < 4; c++)
                             {
-                                x.Valor[c] = Pegar(w, $"{x.Escopo}.T.{Campos[c]}");
                                 x.Opcoes[c] = Linhas(Pegar(w, $"{x.Escopo}.T.{Campos[c]}Options")).Select(o =>
                                 {
-                                    var n = new List<long>(); var t = new List<string>(); Juntar(o, n, t);
-                                    return (n.Count > 0 ? n[0] : -1L, t.FirstOrDefault() ?? "");
+                                    var n = new List<TypedValue>(); var t = new List<string>(); Juntar(o, n, t);
+                                    return (n.Count > 0 ? Numero(n[0]) ?? -1L : -1L, t.FirstOrDefault() ?? "", n.FirstOrDefault());
                                 }).ToList();
                             }
                         pronto(r, null);
@@ -113,6 +114,27 @@ internal static class Adversario
                 });
             });
         });
+    }
+
+    const int Formas = 4;
+    static int forma = -1;      // a que o jogo aceitou
+
+    /// Abre o canal da caixa e escreve nele. O jogo só recebe o valor com o canal aberto, por isso escuto antes e escrevo a seguir.
+    /// Formas: 0 = valor da própria opção em T; 1 = igual, pelo caminho "tactic" que a tela usa; 2 = inteiro simples; 3 = com a linha como seleção.
+    static void Escrever(LinhaRival x, int c, int opcao, int f)
+    {
+        string s = x.Escopo, cam = f == 1 ? $"{s}.tactic.{Campos[c].ToLowerInvariant()}" : $"{s}.T.{Campos[c]}";
+        try
+        {
+            if (f == 3) Segurar(s + ".selectedobjectlist", x.Bruta, 60f);
+            Escutar(cam, _ => { }, 12f);
+            Depois(0.15f, () =>
+            {
+                try { Segurar(cam, f == 2 || x.Opcoes[c][opcao].Bruto == null ? TypedValue.Create(opcao) : x.Opcoes[c][opcao].Bruto, 60f); }
+                catch (Exception e) { Plugin.Log.LogError("[Treino] adversário: " + e); }
+            });
+        }
+        catch (Exception e) { Plugin.Log.LogError("[Treino] adversário: " + e); }
     }
 
     static void Relatar(List<LinhaRival> l, Dictionary<long, Rival> q)
@@ -149,48 +171,42 @@ internal static class Adversario
             foreach (var x in vistos.Where(x => Lugar(x) >= 1024L && quem[x.Id].Marca > 0).OrderByDescending(x => quem[x.Id].Marca).Take(MaxMarcacao)) fila.Add((x, Marcar, Sempre));
             foreach (var x in vistos) { if (quem[x.Id].Pe) fila.Add((x, Pe, MaisFraco)); if (quem[x.Id].Suave) fila.Add((x, Desarmar, Suave)); }
 
-            var opcoesMas = fila.Where(f => f.X.Opcoes[f.C].Count != Tamanho[f.C] || Numero(f.X.Valor[f.C]) == null).ToList();
+            var opcoesMas = fila.Where(f => f.X.Opcoes[f.C].Count != Tamanho[f.C] || f.X.Opcoes[f.C].Where((o, i) => o.Numero != i).Any() || Numero(f.X.Valor[f.C]) == null).ToList();
             if (opcoesMas.Count > 0)
             {
                 var m = opcoesMas[0]; Plugin.Log.LogWarning($"[Treino] adversário: formato inesperado em {Titulos[m.C]}: valor {Descrever(m.X.Valor[m.C])}, {m.X.Opcoes[m.C].Count} opções");
                 fim("ADVERSÁRIO: não reconheci as opções do jogo, não dei instruções."); return;
             }
-            long Codigo(LinhaRival x, int c, int o)
-            {
-                var n = x.Opcoes[c].Select(y => y.Numero).ToList();
-                return n.All(y => y >= 0) && n.Distinct().Count() == n.Count ? n[o] : o;   // sem número próprio, vale a ordem da lista
-            }
             int minhas = fila.Count;
-            fila = fila.Where(f => Numero(f.X.Valor[f.C]) == Codigo(f.X, f.C, 0)).ToList();
+            fila = fila.Where(f => Numero(f.X.Valor[f.C]) == f.X.Opcoes[f.C][0].Numero).ToList();
             int ja = minhas - fila.Count;
             if (fila.Count == 0) { fim($"ADVERSÁRIO: as {ja} instruções já estavam dadas."); return; }
-            feitas.Clear();
+            List<LinhaRival> ultima = null;
 
-            bool Escrever((LinhaRival X, int C, int O) f)
-            {
-                try
-                {
-                    Segurar($"{f.X.Escopo}.T.{Campos[f.C]}", TypedValue.Create((int)Codigo(f.X, f.C, f.O)), 60f);
-                    feitas.Add((f.X.Id, f.C, f.X.Valor[f.C])); return true;
-                }
-                catch (Exception e) { Plugin.Log.LogError("[Treino] adversário: " + e); return false; }
-            }
             // a releitura abre um contexto novo, para ler o que o jogo guardou e não o que eu acabei de escrever no meu
-            void Conferir(List<(LinhaRival X, int C, int O)> q, int vez, Action<List<(LinhaRival X, int C, int O)>> depois) => Depois(0.4f, () => LerLinhas(tatica, (n, _) =>
+            void Conferir(List<(LinhaRival X, int C, int O)> q, int vez, Action<List<(LinhaRival X, int C, int O)>> depois) => Depois(0.6f, () => LerLinhas(tatica, (n, _) =>
             {
-                var mal = q.Where(f => n == null || Numero(n.FirstOrDefault(y => y.Id == f.X.Id)?.Valor[f.C]) != Codigo(f.X, f.C, f.O)).ToList();
+                var mal = q.Where(f => n == null || Numero(n.FirstOrDefault(y => y.Id == f.X.Id)?.Valor[f.C]) != f.X.Opcoes[f.C][f.O].Numero).ToList();
                 if (mal.Count > 0 && vez < 2) { Conferir(q, vez + 1, depois); return; }
-                if (n != null) Relatar(n, quem);
+                if (n != null) { ultima = n; Relatar(n, quem); }
                 depois(mal);
             }));
 
             passo("Adversário: a experimentar a primeira instrução...");
-            if (!Escrever(fila[0])) { fim("ADVERSÁRIO: o jogo recusou a instrução."); return; }
-            Conferir(fila.Take(1).ToList(), 0, mal =>
+            Experimentar(forma >= 0 ? forma : 0);
+
+            void Experimentar(int f) { Escrever(fila[0].X, fila[0].C, fila[0].O, f); Conferir(fila.Take(1).ToList(), 1, mal =>
             {
-                if (mal.Count > 0) { feitas.Clear(); fim("ADVERSÁRIO: o jogo não guardou a instrução, não dei mais nenhuma. Fica registado para eu corrigir."); return; }
+                Plugin.Log.LogInfo($"[Treino] adversário: forma de escrita {f} {(mal.Count == 0 ? "certa" : "não serve")}");
+                // se mexeu noutra caixa que não a pedida, paro logo
+                var fora = ultima == null ? null : ultima.SelectMany(y => Enumerable.Range(0, 4).Where(c => (y.Id != fila[0].X.Id || c != fila[0].C)
+                    && l.FirstOrDefault(z => z.Id == y.Id) is LinhaRival z0 && Numero(z0.Valor[c]) != Numero(y.Valor[c])).Select(c => $"{Titulos[c]} de {quem.GetValueOrDefault(y.Id)?.Nome}")).FirstOrDefault();
+                if (fora != null) { forma = -1; fim($"ADVERSÁRIO: o jogo mudou {fora} em vez do que pedi. Parei: usa Limpar Instruções no jogo."); return; }
+                if (mal.Count > 0 && f + 1 < Formas) { Experimentar(f + 1); return; }
+                if (mal.Count > 0) { forma = -1; fim("ADVERSÁRIO: o jogo não guardou a instrução, não dei mais nenhuma. Fica registado para eu corrigir."); return; }
                 passo($"Adversário: a pôr {fila.Count} instruções...");
-                foreach (var f in fila.Skip(1)) if (!Escrever(f)) break;
+                forma = f; feitas.AddRange(fila.Select(z => (z.X.Id, z.C)).Where(z => !feitas.Contains(z)));
+                foreach (var z in fila.Skip(1)) Escrever(z.X, z.C, z.O, f);
                 Conferir(fila, 0, mal2 =>
                 {
                     foreach (var m in mal2) Plugin.Log.LogWarning($"[Treino] adversário: não ficou {Titulos[m.C]} em {quem[m.X.Id].Nome}");
@@ -203,7 +219,7 @@ internal static class Adversario
                     if (Nomes(Desarmar) != "") p.Add("desarme suave em " + Nomes(Desarmar));
                     fim($"ADVERSÁRIO: {fila.Count - mal2.Count} instruções confirmadas ({string.Join("; ", p)})" + (mal2.Count > 0 ? $", {mal2.Count} não ficaram" : "") + (ja > 0 ? $"; {ja} já tinham valor" : "") + ".");
                 });
-            });
+            }); }
         });
     }
 
@@ -212,12 +228,10 @@ internal static class Adversario
     {
         if (l == null) { fim("Instruções ao adversário: " + erro + ", usa Limpar Instruções no jogo."); return; }
         var q = feitas.Where(f => l.Any(x => x.Id == f.Id)).ToList(); feitas.Clear();
-        foreach (var (id, c, antes) in q)
-            try { Segurar($"{l.First(x => x.Id == id).Escopo}.T.{Campos[c]}", antes, 60f); }
-            catch (Exception e) { Plugin.Log.LogWarning("[Treino] adversário, desfazer: " + e.Message); }
+        foreach (var (id, c) in q) Escrever(l.First(x => x.Id == id), c, 0, Math.Max(0, forma));
         Depois(0.8f, () => LerLinhas(tatica, (n, _) =>
         {
-            int mal = q.Count(f => n == null || Numero(n.FirstOrDefault(x => x.Id == f.Id)?.Valor[f.Campo]) != Numero(f.Antes));
+            int mal = q.Count(f => n == null || Numero(n.FirstOrDefault(x => x.Id == f.Id)?.Valor[f.Campo]) != 0);
             fim(mal == 0 ? "Instruções ao adversário retiradas." : $"{mal} instruções ao adversário não saíram: usa Limpar Instruções no jogo.");
         }));
     });
