@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.14.0 (25/12/2026)
+
+**Onze calculado logo depois de gravar.** A conta corre em segundo plano quando há um save novo, para o botão não ter de esperar.
+
 ## 1.13.2 (25/12/2026)
 
 **Pôr o onze na tática.** Troca os jogadores lugar a lugar e confirma cada um. O lugar passa a ir dentro da escolha: fora dela o jogo assumia sempre o lugar 0.

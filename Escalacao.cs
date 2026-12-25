@@ -18,21 +18,57 @@ internal static class Escalacao
     public sealed record Linha(string Tipo, string Lugar, string Nome, string Idade, string Ca, string Condicao, string Minutos, string Nota, long Id);
     public static readonly List<Linha> Lista = new();
     public static string Jogo = "", Data = "", Jovens = "";
+    public static long SaveLido;     // hora do save de onde saiu a sugestão (ms desde 1970, UTC)
+    public static bool ACalcular;
+
+    /// Hora do save mais recente (o mesmo que o script escolhe), ou 0.
+    public static long SaveMaisRecente()
+    {
+        try
+        {
+            string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sports Interactive", "Football Manager 27", "games");
+            return new DirectoryInfo(p).GetFiles("*.fm").Where(f => !f.Name.Contains("overwrite backup")).Select(f => new DateTimeOffset(f.LastWriteTimeUtc).ToUnixTimeMilliseconds()).DefaultIfEmpty(0).Max();
+        }
+        catch { return 0; }
+    }
+
+    /// Lê os lugares da tática e depois o save. `fim` recebe o erro, ou null.
+    public static void Calcular(Action<string> fim)
+    {
+        if (ACalcular || Contratacoes.ARodar) { fim("Onze: já estou a ler o save."); return; }
+        ACalcular = true;
+        GravarLugares((ok, _) =>
+        {
+            if (!ok || Contratacoes.ARodar) { ACalcular = false; fim("Onze: não consegui ler a tática do jogo. Abre a tática e clica outra vez."); return; }
+            Contratacoes.Executar(Script, "escalacao.txt", (linhas, erro) =>
+            {
+                ACalcular = false;
+                if (erro == null) try { Ler(); } catch (Exception e) { erro = "Onze: " + e.Message; }
+                Plugin.Log.LogInfo("[Treino] onze: " + (erro ?? $"{Lista.Count} jogadores para {Jogo}"));
+                fim(erro);
+            });
+        });
+    }
 
     /// Grava as posições com e sem bola de cada lugar, lidas do jogo: o save não diz bem quem defende onde (visto em 25/12/2026).
-    public static void GravarLugares(Action fim) => Leitor.Equipes(l =>
+    public static void GravarLugares(Action<bool, bool> fim) => Leitor.Equipes(l =>
     {
         var eq = l.FirstOrDefault(x => x.Principal);
-        if (eq == null) { fim(); return; }
+        if (eq == null) { fim(false, false); return; }
         Tatica.Lugares(eq, (x, _) =>
         {
+            bool ok = false, mudou = true;
             try
             {
-                if (x.Count == 11) File.WriteAllLines(Path.Combine(Plugin.Pasta, "escalacao-lugares.txt"), x.OrderBy(z => z.Indice).Select(z => $"{z.Indice}\t{z.Posicao}\t{z.PosicaoSemBola}"));
+                string f = Path.Combine(Plugin.Pasta, "escalacao-lugares.txt");
+                string novo = string.Join("\n", x.OrderBy(z => z.Indice).Select(z => $"{z.Indice}\t{z.Posicao}\t{z.PosicaoSemBola}"));
+                ok = x.Count == 11;
+                mudou = !File.Exists(f) || File.ReadAllText(f) != novo;
+                if (ok && mudou) File.WriteAllText(f, novo);
                 Plugin.Log.LogInfo("[Treino] onze, lugares: " + string.Join(", ", x.Select(z => $"{z.Indice}={Tatica.SoLugar(z.Posicao)}/{Tatica.SoLugar(z.PosicaoSemBola)}")));
             }
             catch (Exception e) { Plugin.Log.LogWarning("[Treino] onze, lugares: " + e.Message); }
-            fim();
+            fim(ok, mudou);
         });
     });
 
@@ -41,7 +77,7 @@ internal static class Escalacao
         string f = Path.Combine(Plugin.Pasta, "escalacao-painel.txt");
         if (!File.Exists(f)) return;
         var l = File.ReadAllLines(f, Encoding.UTF8);
-        var cab = l[0].Split('\t'); Jogo = cab[0]; Data = cab.Length > 1 ? cab[1] : "?"; Jovens = cab.Length > 2 ? cab[2] : "?";
+        var cab = l[0].Split('\t'); Jogo = cab[0]; Data = cab.Length > 1 ? cab[1] : "?"; Jovens = cab.Length > 2 ? cab[2] : "?"; SaveLido = cab.Length > 3 && long.TryParse(cab[3], out var ms) ? ms : 0;
         Lista.Clear();
         foreach (var c in l.Skip(1).Select(x => x.Split('\t')).Where(c => c.Length >= 10))
             Lista.Add(new Linha(c[0], c[2], c[3], c[4], c[5], c[6], c[7], c[8], long.TryParse(c[9], out var id) ? id : 0));
@@ -105,7 +141,7 @@ internal static class Escalacao
                 {
                     var pessoas = new Dictionary<long, TypedValue>();
                     foreach (var p in cam.SelectMany(c => Linhas(Pegar(v, c)))) if (RefCampo(p, CampoIdPessoa) is long n) pessoas[n] = p;
-                    Tatica.Selecao(eq, 23, (tatica, sel) =>
+                    Tatica.Selecao(eq, 11, (tatica, sel) =>
                     {
                         foreach (var x in sel) pessoas[x.Id] = x.Pessoa;
                         var agora = sel.ToDictionary(x => x.Indice, x => x.Id);
@@ -121,14 +157,51 @@ internal static class Escalacao
                         void Lugar_(int k)
                         {
                             while (k < 11 && agora[k] == onze[k].Id) k++;
-                            if (k == 11) { fim(enviadas == 0 ? "Onze: a equipa já era a sugerida, não mudei nada." : $"ONZE NA TÁTICA: {enviadas} mudanças, os 11 lugares confirmados. Confere o banco."); return; }
+                            if (k == 11) { PorBanco(); return; }
                             passo($"Onze: a pôr {onze[k].Nome} ({k + 1} de 11)...");
                             int onde = agora.Where(x => x.Value == onze[k].Id).Select(x => x.Key).DefaultIfEmpty(-1).First();
                             try { pedidos++; Por(tatica, k, pessoas[onze[k].Id], onze[k].Id, onde); }
                             catch (Exception ex) { Plugin.Log.LogError("[Treino] onze: " + ex); fim("Onze: o jogo recusou o pedido. " + Feitas()); return; }
                             Confirmar(k, 0);
                         }
-                        void Confirmar(int k, int vez) => Depois(0.4f, () => Tatica.Selecao(eq, 23, (_, s2) =>
+                        // banco: a mesma ordem, lugares 11 em diante (visto no jogo). Só com o banco lido e confirmado a cada passo.
+                        void PorBanco()
+                        {
+                            int doOnze = enviadas;
+                            string onzeOk = doOnze == 0 ? "ONZE NA TÁTICA (já era o sugerido)" : $"ONZE NA TÁTICA: {doOnze} mudanças, 11 lugares confirmados";
+                            var alvo = Lista.Where(x => x.Tipo == "BANCO" && x.Id != 0 && pessoas.ContainsKey(x.Id)).ToList();
+                            var titulares = Enumerable.Range(0, 11).ToDictionary(i => i, i => onze[i].Id);
+                            int quantos = 11 + 15;
+                            passo("Onze pronto, a tratar do banco...");
+                            Tatica.Banco(tatica, titulares, quantos, b =>
+                            {
+                                if (b == null) { fim(onzeOk + ". Não consegui ler o banco, por isso não lhe mexi: confere-o tu."); return; }
+                                int lugares = Math.Min(alvo.Count, b.Keys.Count(x => x > 10));
+                                Suplente(0, b);
+
+                                void Suplente(int i, Dictionary<int, long> tem)
+                                {
+                                    var querem = alvo.Take(lugares).Select(x => x.Id).ToHashSet();
+                                    // quem já está no banco fica onde está; só entram os que faltam, no lugar de quem sobra
+                                    var falta = alvo.Take(lugares).FirstOrDefault(x => !tem.ContainsValue(x.Id));
+                                    var sai = tem.Where(x => x.Key > 10 && !querem.Contains(x.Value)).OrderBy(x => x.Key).Select(x => x.Key).DefaultIfEmpty(-1).First();
+                                    if (falta == null || sai < 0) { fim($"{onzeOk}. BANCO: {i} mudanças, {lugares} lugares confirmados."); return; }
+                                    if (i >= 15) { fim(onzeOk + ". O banco não ficou como queria: confere-o."); return; }
+                                    passo($"Banco: a pôr {falta.Nome}...");
+                                    try { pedidos++; Por(tatica, sai, pessoas[falta.Id], falta.Id, -1); }
+                                    catch (Exception ex) { Plugin.Log.LogError("[Treino] banco: " + ex); fim(onzeOk + ". O jogo recusou uma troca no banco: confere-o."); return; }
+                                    Ver(0);
+                                    void Ver(int vez) => Depois(0.25f, () => Tatica.Banco(tatica, titulares, quantos, n =>
+                                    {
+                                        if (n != null && n.TryGetValue(sai, out var q) && q == falta.Id) { enviadas++; Suplente(i + 1, n); return; }
+                                        if (vez < 2) { Ver(vez + 1); return; }
+                                        Plugin.Log.LogWarning($"[Treino] banco parou em {sai}: " + (n == null ? "onze diferente ou ilegível" : string.Join(", ", n.Select(x => $"{x.Key}={x.Value}"))));
+                                        fim($"{onzeOk}. O banco parou em {falta.Nome} (S{sai - 10}): confere o onze e o banco, ou carrega em DESFAZER ONZE.");
+                                    }));
+                                }
+                            });
+                        }
+                        void Confirmar(int k, int vez) => Depois(0.2f, () => Tatica.Selecao(eq, 11, (_, s2) =>
                         {
                             var novo = s2.ToDictionary(x => x.Indice, x => x.Id);
                             if (novo.TryGetValue(k, out var q) && q == onze[k].Id) { enviadas++; agora = novo; if (Enumerable.Range(0, 11).All(novo.ContainsKey)) { Lugar_(k + 1); return; } }
@@ -154,16 +227,20 @@ internal static class Escalacao
             Tatica.Referencia(eq, t =>
             {
                 if (t == null) { fim("Onze: o jogo não entregou a tática."); return; }
-                int faltam = pedidos; pedidos = 0;
-                Ver();
-                // lê antes de cada Anular: para assim que o onze for o de antes
-                void Ver() => Tatica.Selecao(eq, 11, (_, s) =>
+                // o banco não se vê no onze, por isso anulo primeiro tudo o que confirmei; só depois, se o onze ainda não for o de antes, os pedidos por confirmar
+                int certas = enviadas, extra = pedidos - enviadas; pedidos = enviadas = 0;
+                Um();
+                void Um()
                 {
-                    if (original != null && original.All(o => s.Any(x => x.Indice == o.Key && x.Id == o.Value))) { fim("Desfeito: o onze voltou ao que era."); return; }
-                    if (faltam-- == 0) { fim("Desfiz as minhas mudanças, mas o onze não ficou igual ao de antes. Confere no ecrã da tática."); return; }
-                    try { Enviar(t, EventoAnular, TypedValue.Create(true)); } catch (Exception e) { Plugin.Log.LogError("[Treino] desfazer: " + e); }
-                    Depois(0.4f, Ver);
-                });
+                    if (certas-- > 0) { Anular(); Depois(0.3f, Um); return; }
+                    Tatica.Selecao(eq, 11, (_, s) =>
+                    {
+                        if (original != null && original.All(o => s.Any(x => x.Indice == o.Key && x.Id == o.Value))) { fim("Desfeito: o onze voltou ao que era."); return; }
+                        if (extra-- <= 0) { fim("Desfiz as minhas mudanças, mas o onze não ficou igual ao de antes. Confere no ecrã da tática."); return; }
+                        Anular(); Depois(0.3f, Um);
+                    });
+                }
+                void Anular() { try { Enviar(t, EventoAnular, TypedValue.Create(true)); } catch (Exception e) { Plugin.Log.LogError("[Treino] desfazer: " + e); } }
             });
         });
     }

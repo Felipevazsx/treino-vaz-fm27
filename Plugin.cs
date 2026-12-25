@@ -29,13 +29,14 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.13.2")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.14.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
     internal static Config Cfg = new();
     internal static string Pasta;
 
+    internal static bool AnteciparOnze = true;
     public override void Load()
     {
         Log = base.Log;
@@ -44,6 +45,7 @@ public class Plugin : BasePlugin
         Leitor.Paralelo = Config.Bind("Velocidade", "JogadoresAoMesmoTempo", 6, "v1.9.0: quantos jogadores são lidos ao mesmo tempo (1 = como antes; máx. 12). Baixa se o jogo engasgar durante o ciclo.").Value;
         Contratacoes.Python = Config.Bind("Contratacoes", "Python", Contratacoes.Python, "Python do Tactics Lab, usado para ler o save.").Value;
         Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
+        AnteciparOnze = Config.Bind("Escalacao", "AnteciparOnze", true, "v1.14.0: calcula o onze em segundo plano sempre que o jogo grava, para o botão ser quase imediato.").Value;
         Escalacao.Script = Config.Bind("Escalacao", "Script", Escalacao.Script, "v1.12.0: script que lê o último save e sugere o onze e o banco.").Value;
         Cfg.IdadeMaxDupla = Config.Bind("Intensidade", "IdadeMaximaDupla", 23, "Até esta idade, com risco baixo e boa condição, treina em Dupla Intensidade.").Value;
         Cfg.CondicaoMinimaDupla = Config.Bind("Intensidade", "CondicaoMinimaDupla", 90, "Condição física mínima (%) para Dupla Intensidade.").Value;
@@ -97,6 +99,7 @@ public class Painel : MonoBehaviour
         {
             Dados.Tick();
             float t = Time.unscaledTime;
+            AnteciparOnze(t);
             if (t >= proximoPulso) { proximoPulso = t + 60f; Plugin.Log.LogInfo($"[Treino] pulso: aberto={aberto} ocupado={ocupado} status={status}"); }
             // Comando por arquivo: BepInEx\TreinoVaz\comando.txt com "simular", "aplicar" ou "diagnostico".
             if (t >= proximaChecagem)
@@ -335,7 +338,7 @@ public class Painel : MonoBehaviour
         if (Entrada.Botao(new Rect(cx + 400, cy, 150, 28), Contratacoes.ARodar ? "A ler o save..." : "Atualizar sugestoes")) Contratar();
         GUI.enabled = true;
         if (Entrada.Botao(new Rect(cx + 560, cy, 130, 28), verTopo && !verOnze ? "Ver relatorio" : "Ver contratacoes")) { verTopo = verOnze || !verTopo; verOnze = false; if (verTopo) Contratacoes.LerTopo(); }
-        GUI.enabled = !Contratacoes.ARodar;
+        GUI.enabled = !ocupado && (!Contratacoes.ARodar || Escalacao.ACalcular);
         if (Entrada.Botao(new Rect(cx + 700, cy, 150, 28), "ESCALAR ONZE")) Escalar();
         GUI.enabled = true;
         if (Entrada.Botao(new Rect(cx + 250, cy, 140, 28), "Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
@@ -676,18 +679,44 @@ public class Painel : MonoBehaviour
     /// Mostra logo o último onze e atualiza-o com o save mais recente.
     void Escalar()
     {
-        if (Contratacoes.ARodar) return;
         try { Escalacao.Ler(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] onze: " + e.Message); }
         verOnze = true; aberto = true;
-        string antes = status;
-        status = "Onze: a ler o último save gravado (cerca de 1 minuto)...";
-        Escalacao.GravarLugares(() => Contratacoes.Executar(Escalacao.Script, "escalacao.txt", (linhas, erro) =>
+        if (Escalacao.ACalcular) { porNoFim = true; status = "Onze: a acabar de ler o save, ponho a equipa assim que terminar..."; return; }
+        if (Contratacoes.ARodar) { status = "Onze: espera que as contratações acabem de ler o save e clica outra vez."; return; }
+        long save = Escalacao.SaveMaisRecente();
+        if (save != 0 && save == Escalacao.SaveLido && Escalacao.Lista.Count > 0)
         {
-            if (erro == null) try { Escalacao.Ler(); } catch (Exception e) { erro = "Onze: " + e.Message; }
-            status = erro ?? (ocupado ? antes : "Onze calculado, a pôr na tática...");
-            Plugin.Log.LogInfo("[Treino] onze: " + (erro ?? $"{Escalacao.Lista.Count} jogadores para {Escalacao.Jogo}"));
+            status = "Onze: o save já estava lido, a pôr na tática...";
+            Escalacao.GravarLugares((ok, mudou) => { if (ok && !mudou) PorOnze(); else CalcularOnze(true); });   // tática mexida desde então: refaz a conta
+            return;
+        }
+        CalcularOnze(true);
+    }
+
+    bool porNoFim; long saveVisto = -1; float proximoSave;
+    void CalcularOnze(bool por)
+    {
+        porNoFim = por;
+        if (por) status = "Onze: a ler o último save gravado (cerca de 30 segundos)...";
+        Escalacao.Calcular(erro =>
+        {
+            if (!porNoFim) return;      // leitura antecipada: não mexe na equipa nem no que está escrito no painel
+            porNoFim = false; status = erro ?? "Onze calculado, a pôr na tática...";
             if (erro == null) PorOnze();
-        }));
+        });
+    }
+
+    /// v1.14.0: assim que gravas, calcula o onze em segundo plano. O botão depois só tem de o pôr na tática.
+    void AnteciparOnze(float t)
+    {
+        if (!Plugin.AnteciparOnze || t < proximoSave) return;
+        proximoSave = t + 3f;
+        long save = Escalacao.SaveMaisRecente();
+        if (saveVisto < 0) { saveVisto = save; try { Escalacao.Ler(); } catch { } return; }
+        if (save == 0 || save == saveVisto || ocupado || Escalacao.ACalcular || Contratacoes.ARodar) return;
+        if (System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - save < 4000) return;      // ainda pode estar a gravar
+        saveVisto = save;
+        if (save != Escalacao.SaveLido) CalcularOnze(false);
     }
 
     /// Se um ciclo de treino estiver a correr, espera que acabe (até 3 minutos) para não misturar as duas coisas.

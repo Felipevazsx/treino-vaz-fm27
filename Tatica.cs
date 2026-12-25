@@ -81,6 +81,40 @@ internal static class Tatica
         });
     }
 
+    static string leituraDoBanco;     // o caminho que respondeu certo; fica para as leituras seguintes
+
+    /// Quem está em cada lugar, banco incluído. O jogo não documenta como se lê o banco: experimento os nomes conhecidos e só aceito
+    /// o que devolver exatamente o onze que já sei nos lugares 0 a 10. Se nenhum servir, devolve null e ninguém mexe no banco.
+    public static void Banco(TypedValue tatica, Dictionary<int, long> onze, int quantos, Action<Dictionary<int, long>> pronto)
+    {
+        var nomes = leituraDoBanco != null ? new[] { leituraDoBanco } : new[] { "PlayerFromTeamSelectionIndex", "TacticsTeamSelectionReferenceFromTeamSelectionIndex", "TeamSelectionFromTeamSelectionIndex", "PersonFromTeamSelectionIndex" };
+        string e = NovoEscopo();
+        for (int k = 0; k < quantos; k++)
+        {
+            string sl = Slot(e, true, k);
+            Segurar(sl + ".TeamSelectionIndex", TypedValue.Create(k)); Segurar(sl + ".teamselectionindex", TypedValue.Create(k));
+            Segurar(sl + ".InPossession", TypedValue.Create(true)); Segurar(sl + ".inpossession", TypedValue.Create(true));
+            Segurar(sl + ".T", tatica);
+        }
+        LerTodos(nomes.SelectMany(n => Enumerable.Range(0, quantos).Select(k => $"{Slot(e, true, k)}.T.{n}")).ToList(), v =>
+        {
+            foreach (var n in nomes)
+            {
+                var r = new Dictionary<int, long>();
+                for (int k = 0; k < quantos; k++)
+                {
+                    var x = Pegar(v, $"{Slot(e, true, k)}.T.{n}");
+                    long? id = RefCampo(x, CampoIdPessoa) ?? RefCampo(Campo(x, CampoJogadorNoLugar), CampoIdPessoa) ?? RefCampo(Campo(x, 1886157170u), CampoIdPessoa);
+                    if (id is long i && i > 0) r[k] = i;
+                }
+                bool certo = onze.All(o => r.TryGetValue(o.Key, out var q) && q == o.Value) && r.Keys.Any(k => k > 10);
+                if (leituraDoBanco == null || !certo) Plugin.Log.LogInfo($"[Treino] banco por {n}: {(certo ? "certo" : "não serve")}, {r.Count} lidos; lugar 11 = {Descrever(Pegar(v, $"{Slot(e, true, 11)}.T.{n}"))}");
+                if (certo) { leituraDoBanco = n; pronto(r); return; }
+            }
+            pronto(null);
+        }, 2.5f);
+    }
+
     /// Quem está em cada lugar da convocatória (0 a 10 = onze, 11 em diante = banco). Leve: não lê funções. Lugares vazios não vêm.
     public static void Selecao(Equipe eq, int quantos, Action<TypedValue, List<(int Indice, long Id, long Posicao, TypedValue Pessoa)>> pronto)
         => Referencia(eq, tatica =>

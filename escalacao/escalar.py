@@ -4,7 +4,8 @@ Regras do treinador: jogam sempre os melhores; pelo menos 3 jovens da casa (até
 quem já tem minutos no time principal (conhece a tática) leva vantagem. Sem rodízio por adversário fraco: só sai quem não está em condições.
 Nível do posto = o do contratar.py (habilidade atual + posição + atributos da função) menos os descontos de estado abaixo.
 Os descontos são estimativas minhas, não medidas no motor."""
-import sys, os, itertools, datetime, warnings
+import sys, os, collections, itertools, datetime, warnings, json, shutil, subprocess, tempfile, time
+from types import SimpleNamespace
 from pathlib import Path
 warnings.simplefilter('ignore')
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent/'contratacoes'))
@@ -12,16 +13,54 @@ import contratar as C
 
 JOVENS, IDADE_JOVEM, BANCO = 3, 21, 12
 COND_MIN = 75          # abaixo disto não começa o jogo
+PARADO = {1: 5, 2: 14, 3: 21}      # dias sem jogar depois de uma lesão pequena, média ou grave (estimativa: o save não diz bem quando volta)
 MORAL = {'extremely_poor': 4, 'very_poor': 3, 'poor': 2}
 
 
-def ler(origem):
+def _jogo(caminho):
+    """Próximo jogo e lugares no banco. Corre num processo à parte (--jogo), ao mesmo tempo que os jogadores: o calendário demora tanto como eles."""
     import desktop_save_compat; desktop_save_compat.install()
     import fmsave
+    with fmsave.open(caminho) as s:
+        hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
+        eq = clubes[s.managed_clubs()[0].club_uid].teams[0].team_id
+        nomes = {t.team_id: c.short_name or c.name for c in clubes.values() for t in c.teams}
+        f = min((f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje), key=lambda f: f.date, default=None)
+        if f is None: return None
+        casa = f.home_team_id == eq
+        return dict(data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(f.away_team_id if casa else f.home_team_id))
+
+
+def ler(origem):
     origem = Path(origem)
     if origem.is_dir():
         origem = max((f for f in origem.glob('*.fm') if 'overwrite backup' not in f.name), key=lambda f: f.stat().st_mtime)
-    with fmsave.open(origem) as s:
+    # lê uma cópia: se o jogo gravar a meio, a leitura não falha nem mistura dois saves
+    pasta = Path(tempfile.mkdtemp(prefix='treinovaz-'))
+    try:
+        for vez in range(5):
+            m = origem.stat().st_mtime_ns; shutil.copyfile(origem, pasta/'save.fm')
+            if origem.stat().st_mtime_ns == m and time.time()-m/1e9 > 2: break
+            time.sleep(3)
+        else: raise RuntimeError('o jogo está sempre a gravar; tenta outra vez')
+        filho = subprocess.Popen([sys.executable, '-X', 'utf8', str(Path(__file__).resolve()), '--jogo', str(pasta/'save.fm')],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0))
+        try:
+            d = _jogadores(pasta/'save.fm'); out, err = filho.communicate(timeout=120)
+        finally:
+            if filho.poll() is None: filho.kill(); filho.wait()
+        if filho.returncode: raise RuntimeError('calendário: '+err.decode('utf-8', 'replace').strip().splitlines()[-1])
+        g = json.loads(out.decode('utf-8'))
+    finally: shutil.rmtree(pasta, ignore_errors=True)
+    d.update(save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
+             adversario=(g['adversario'], g['casa']) if g else None)
+    return d
+
+
+def _jogadores(caminho):
+    import desktop_save_compat; desktop_save_compat.install()
+    import fmsave
+    with fmsave.open(caminho) as s:
         hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
         eu = clubes[s.managed_clubs()[0].club_uid]; eq = eu.teams[0].team_id
         gen = lambda u: clubes[u].gender.raw if u in clubes and clubes[u].gender else None
@@ -33,17 +72,20 @@ def ler(origem):
         for x in s.player_season_stats():
             if x.player_uid in ids and x.team_id == eq and str(x.kind) == 'overall':
                 m, n = minutos.get(x.player_uid, (0, 0)); minutos[x.player_uid] = (m+(x.minutes or 0), n+(x.starts or 0)+(x.substitute_appearances or 0))
-        lesao = {x.player_uid: x.type_name or 'lesão' for x in s.injuries() if str(x.kind) == 'typed' and x.player_uid in ids}
-        nomes = {t.team_id: c.short_name or c.name for c in clubes.values() for t in c.teams}
-        jogo = min((f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje), key=lambda f: f.date, default=None)
+        lesao, recente = {}, {}
+        for x in s.injuries():
+            if x.player_uid not in ids: continue
+            if str(x.kind) == 'typed':      # a data é a do regresso previsto: se já passou, está curado
+                if x.date is None or x.date > hoje: lesao[x.player_uid] = x.type_name or 'lesão'
+            elif x.date and 0 <= (hoje-x.date).days <= 30:
+                n, g = (hoje-x.date).days, x.severity.raw if x.severity else 0
+                if x.player_uid not in recente or n < recente[x.player_uid][0]: recente[x.player_uid] = (n, g)
         tatica = min((t for t in s.tactics() if t.team_id == eq), key=lambda t: t.index)
         atual = [x for x in s.selections() if x.team_id == eq]
         try:
             reg = s._context.player_records(); ficha = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items() if u in ids}
         except Exception: ficha = {}
-    return dict(save=origem.name, hoje=hoje, clube=eu.uid, nome=eu.name, eq=eq, todos=todos, meus=meus, minutos=minutos, lesao=lesao, jogo=jogo,
-                adversario=(nomes.get(jogo.away_team_id if jogo.home_team_id == eq else jogo.home_team_id), jogo.home_team_id == eq) if jogo else None,
-                tatica=tatica, atual=atual, ficha=ficha)
+    return dict(hoje=hoje, clube=eu.uid, nome=eu.name, eq=eq, todos=todos, meus=meus, minutos=minutos, lesao=lesao, recente=recente, tatica=tatica, atual=atual, ficha=ficha)
 
 
 def rotulo(c):
@@ -67,6 +109,8 @@ def estado(p, d):
     if r < 65: a.append(f'ritmo {r:.0f}%')
     k = MORAL.get(str(p.morale), 0); t += k
     if k: a.append('moral baixa')
+    les = d.get('recente', {}).get(p.uid)
+    if les and les[1] > 1: t += 5; a.append(f'lesão há {les[0]} dias')
     t += 6*max(0, 1-m/600)                      # conhece a tática: desconto some aos 600 minutos no time principal
     if m < 200: a.append(f'pouco habituado à tática ({m} min)')
     return t, a
@@ -75,6 +119,8 @@ def estado(p, d):
 def fora(p, d):
     """Motivo para não poder começar, ou None."""
     if p.uid in d['lesao']: return 'lesionado ('+d['lesao'][p.uid]+')'
+    les = d.get('recente', {}).get(p.uid)
+    if les and les[0] < PARADO.get(les[1], 0): return f'lesionado há {les[0]} dias'
     for s in p.suspensions or ():
         comp = getattr(s, 'competition_id', None)
         if comp is None or d['jogo'] is None or comp == d['jogo'].competition_id: return 'suspenso'
@@ -85,7 +131,9 @@ def escolher(d):
     from desktop_ideal_squad import assign
     chaves = C.postos(d['tatica']); L = [C.Posto(c, d['todos']) for c in chaves]
     chamados = {x.player_uid for x in d['atual']}      # quem tu já convocaste, mesmo do Sub-19 ou do B
-    principal = [p for p in d['meus'] if p.team_id == d['eq'] or p.uid in chamados or d['minutos'].get(p.uid, (0, 0))[0] > 0]
+    # qualquer plantel do clube conta (o jogo deixa chamar do B e do Sub-19); ficam fora só os cedidos a outros clubes, que aparecem isolados
+    n_plantel = collections.Counter(p.team_id for p in d['meus'])
+    principal = [p for p in d['meus'] if p.team_id == d['eq'] or n_plantel[p.team_id] >= 5 or p.uid in chamados]
     fora_ = {p.uid: m for p in principal if (m := fora(p, d))}
     E = [p for p in principal if p.uid not in fora_]
     desc = {p.uid: estado(p, d) for p in E}
@@ -107,7 +155,7 @@ def escolher(d):
     return dict(E=E, L=L, chaves=chaves, val=val, desc=desc, fora=fora_, livre=livre, livre_v=livre_v, onze=onze, total=total, jovem=jovem)
 
 
-def banco(r):
+def banco(r, BANCO=BANCO):
     E, val, ch = r['E'], r['val'], r['chaves']; usados = set(r['onze']); B = []
     resto = lambda: [j for j in range(len(E)) if j not in usados and j not in B]
     gk = next(i for i, c in enumerate(ch) if c[0] == 'GK')
@@ -125,13 +173,19 @@ def banco(r):
     return B
 
 
+def vagas(d):
+    """Lugares no banco: os que a convocatória gravada tem (a Taça e a Liga podem ter números diferentes)."""
+    n = sum(1 for x in d['atual'] if x.substitute)
+    return min(n, 15) if n >= 5 else BANCO
+
+
 def main(origem, saida):
     C.LUGARES = Path(saida).with_name('escalacao-lugares.txt')      # antes de escolher: posições sem bola lidas do jogo
-    d = origem if isinstance(origem, dict) else ler(origem); r = escolher(d); E, val = r['E'], r['val']; B = banco(r)
+    d = origem if isinstance(origem, dict) else ler(origem); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
     adv = f"{d['adversario'][0] or '?'} ({'casa' if d['adversario'][1] else 'fora'}, {d['jogo'].date:%d/%m})" if d['jogo'] else 'sem jogo marcado'
     n = sum(r['jovem'](E[j]) for j in r['onze'])
     S = [f"ONZE para {adv} - {d['tatica'].name} - save de {d['hoje']:%d/%m/%Y}", f"Jovens da casa no onze: {n}" + (f" (custam {r['livre_v']-r['total']:.0f} pontos de nível no total)" if r['total'] < r['livre_v']-.5 else ' (já entram pelo nível)'), '']
-    T = [f"{adv}\t{d['hoje']:%d/%m/%Y}\t{n}"]
+    T = [f"{adv}\t{d['hoje']:%d/%m/%Y}\t{n}\t{d.get('mtime', 0)}"]
     def linha(tipo, i, j, onde):
         p = E[j]; m = d['minutos'].get(p.uid, (0, 0))[0]; av = list(r['desc'][p.uid][1])
         if r['jovem'](p): av.insert(0, f'JOVEM, potencial {p.ability.potential}')
@@ -157,6 +211,7 @@ def main(origem, saida):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--jogo': sys.stdout.buffer.write(json.dumps(_jogo(sys.argv[2])).encode()); sys.exit()
     try: print('\n'.join(main(sys.argv[1], sys.argv[2])[3]))
     except Exception as erro:
         Path(sys.argv[2]).write_text(f'ERRO na escalação: {erro}\n', encoding='utf-8'); raise
