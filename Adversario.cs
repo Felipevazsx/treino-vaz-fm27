@@ -27,7 +27,7 @@ internal static class Adversario
     {
         public string Escopo; public TypedValue Bruta; public long Id, Posicao; public string Nome;
         public readonly TypedValue[] Valor = new TypedValue[4];
-        public readonly List<(long Numero, string Texto, TypedValue Bruto)>[] Opcoes = new List<(long, string, TypedValue)>[4];
+        public readonly List<(long Numero, string Texto, TypedValue Opcao)>[] Opcoes = new List<(long, string, TypedValue)>[4];
     }
 
     static readonly List<(long Id, int Campo)> feitas = new();
@@ -106,7 +106,7 @@ internal static class Adversario
                                 x.Opcoes[c] = Linhas(Pegar(w, $"{x.Escopo}.T.{Campos[c]}Options")).Select(o =>
                                 {
                                     var n = new List<TypedValue>(); var t = new List<string>(); Juntar(o, n, t);
-                                    return (n.Count > 0 ? Numero(n[0]) ?? -1L : -1L, t.FirstOrDefault() ?? "", n.FirstOrDefault());
+                                    return (n.Count > 0 ? Numero(n[0]) ?? -1L : -1L, t.FirstOrDefault() ?? "", AcharOpcao(o));
                                 }).ToList();
                             }
                         pronto(r, null);
@@ -116,21 +116,41 @@ internal static class Adversario
         });
     }
 
-    const int Formas = 4;
+    const uint COpcao = 1886680684u, CNomeOpcao = 1903577654u;
+    const int Formas = 3;
     static int forma = -1;      // a que o jogo aceitou
 
+    /// O registo {número, nome} dentro de uma linha da lista de opções: é ele, inteiro, que o jogo guarda ao clicar (visto em 25/12/2026).
+    static TypedValue AcharOpcao(TypedValue v, int prof = 0)
+    {
+        var rec = ComoRegistro(v);
+        if (rec == null || prof > 4) return null;
+        if (Campo(v, COpcao) != null) return TypedValue.CreateCopyFrom(v);
+        var e = rec.GetEnumerator();
+        while (e.MoveNext()) if (AcharOpcao(e.Current.Value, prof + 1) is TypedValue r) return r;
+        return null;
+    }
+
+    static TypedValue Montar(LinhaRival x, int c, int opcao)
+    {
+        var r = new Record();
+        r[COpcao] = TypedValue.Create(opcao);
+        r[CNomeOpcao] = TypedValue.Create(x.Opcoes[c][opcao].Texto);
+        return TypedValue.Create<Record>(r);
+    }
+
     /// Abre o canal da caixa e escreve nele. O jogo só recebe o valor com o canal aberto, por isso escuto antes e escrevo a seguir.
-    /// Formas: 0 = valor da própria opção em T; 1 = igual, pelo caminho "tactic" que a tela usa; 2 = inteiro simples; 3 = com a linha como seleção.
+    /// Formas: 0 = a própria opção da lista; 1 = a opção montada por mim, pelo caminho "tactic" que a tela usa; 2 = igual, noutro contexto e com a linha como seleção.
     static void Escrever(LinhaRival x, int c, int opcao, int f)
     {
         string s = x.Escopo, cam = f == 1 ? $"{s}.tactic.{Campos[c].ToLowerInvariant()}" : $"{s}.T.{Campos[c]}";
         try
         {
-            if (f == 3) Segurar(s + ".selectedobjectlist", x.Bruta, 60f);
+            if (f == 2) Segurar(s + ".selectedobjectlist", x.Bruta, 60f);
             Escutar(cam, _ => { }, 12f);
             Depois(0.15f, () =>
             {
-                try { Segurar(cam, f == 2 || x.Opcoes[c][opcao].Bruto == null ? TypedValue.Create(opcao) : x.Opcoes[c][opcao].Bruto, 60f); }
+                try { Segurar(cam, f == 0 && x.Opcoes[c][opcao].Opcao != null ? x.Opcoes[c][opcao].Opcao : Montar(x, c, opcao), 60f); }
                 catch (Exception e) { Plugin.Log.LogError("[Treino] adversário: " + e); }
             });
         }

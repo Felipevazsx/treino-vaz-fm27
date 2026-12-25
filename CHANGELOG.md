@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.15.2 (25/12/2026)
+
+**Forma de escrita das instruções ao adversário.** Acerta o formato das instruções com base no que foi gravado e para se o jogo mudar outra caixa.
+
 ## 1.15.1 (25/12/2026)
 
 **Gravador de valores para aprender formatos do jogo.** Ferramenta de diagnóstico, só ligada por comando, que regista os valores que o jogo escreve ao mexer numa caixa.
