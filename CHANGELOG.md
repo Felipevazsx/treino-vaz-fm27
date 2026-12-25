@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.12.0 (25/12/2026)
+
+**Sugestão de onze e banco.** Calcula o melhor onze para o próximo jogo, com pelo menos 3 jovens da casa, e mostra quem não pode começar e porquê.
+
 ## 1.11.1 (24/12/2026)
 
 **Ficha abre com a referência certa.** A referência passa a ser copiada de um jogador que o jogo já aceita, trocando só o número.

@@ -35,16 +35,19 @@ internal static class Contratacoes
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] sugestões: " + e.Message); }
     }
 
-    public static void Rodar(Action<List<string>, string> pronto)
+    public static void Rodar(Action<List<string>, string> pronto) => Executar(Script, "contratacoes.txt", pronto);
+
+    public static void Executar(string script, string ficheiro, Action<List<string>, string> pronto)
     {
-        string saida = Path.Combine(Plugin.Pasta, "contratacoes.txt");
+        if (ARodar) return;
+        string saida = Path.Combine(Plugin.Pasta, ficheiro);
         string saves = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sports Interactive", "Football Manager 27", "games");
         Process p;
         try
         {
-            if (!File.Exists(Python) || !File.Exists(Script)) { pronto(new List<string>(), "Contratações: não achei o leitor de saves (ver [Contratacoes] na configuração)."); return; }
+            if (!File.Exists(Python) || !File.Exists(script)) { pronto(new List<string>(), "Contratações: não achei o leitor de saves (ver [Contratacoes] na configuração)."); return; }
             var i = new ProcessStartInfo(Python) { UseShellExecute = false, CreateNoWindow = true };
-            foreach (var a in new[] { "-X", "utf8", Script, saves, saida }) i.ArgumentList.Add(a);
+            foreach (var a in new[] { "-X", "utf8", script, saves, saida }) i.ArgumentList.Add(a);
             // o BepInEx liga o jogo ao dotnet dele por variáveis de ambiente; o Python não as pode herdar
             foreach (var k in i.Environment.Keys.Where(k => k.StartsWith("DOORSTOP", StringComparison.OrdinalIgnoreCase) || k.StartsWith("PYTHON", StringComparison.OrdinalIgnoreCase)).ToList()) i.Environment.Remove(k);
             p = Process.Start(i);

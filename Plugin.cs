@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.11.1")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.12.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -44,6 +44,7 @@ public class Plugin : BasePlugin
         Leitor.Paralelo = Config.Bind("Velocidade", "JogadoresAoMesmoTempo", 6, "v1.9.0: quantos jogadores são lidos ao mesmo tempo (1 = como antes; máx. 12). Baixa se o jogo engasgar durante o ciclo.").Value;
         Contratacoes.Python = Config.Bind("Contratacoes", "Python", Contratacoes.Python, "Python do Tactics Lab, usado para ler o save.").Value;
         Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
+        Escalacao.Script = Config.Bind("Escalacao", "Script", Escalacao.Script, "v1.12.0: script que lê o último save e sugere o onze e o banco.").Value;
         Cfg.IdadeMaxDupla = Config.Bind("Intensidade", "IdadeMaximaDupla", 23, "Até esta idade, com risco baixo e boa condição, treina em Dupla Intensidade.").Value;
         Cfg.CondicaoMinimaDupla = Config.Bind("Intensidade", "CondicaoMinimaDupla", 90, "Condição física mínima (%) para Dupla Intensidade.").Value;
         Cfg.CondicaoMinimaNormal = Config.Bind("Intensidade", "CondicaoMinimaNormal", 85, "Abaixo desta condição (%) o jogador vai para Meia Intensidade.").Value;
@@ -117,6 +118,12 @@ public class Painel : MonoBehaviour
                     {
                         Contratacoes.LerTopo();
                         if (int.TryParse(cmd.Substring(5).Trim(), out int nf) && nf >= 1 && nf <= Contratacoes.Topo.Count) AbrirFicha(Contratacoes.Topo[nf - 1]);
+                    }
+                    else if (cmd.StartsWith("escal")) Escalar();
+                    else if (cmd.StartsWith("trocar"))   // ensaio: "trocar 4 8" troca dois lugares do onze; repetir desfaz
+                    {
+                        var n = cmd.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(z => int.TryParse(z, out int k) ? k : -1).ToArray();
+                        if (n.Length == 2) { ocupado = true; Escalacao.Trocar(n[0], n[1], r => { ocupado = false; status = r; Plugin.Log.LogInfo("[Treino] " + r); }); }
                     }
                     else if (cmd.StartsWith("espiar")) EspiaoDiretor.Ligar();
                     else if (cmd.StartsWith("catalogo"))
@@ -329,12 +336,16 @@ public class Painel : MonoBehaviour
         GUI.enabled = !Contratacoes.ARodar;
         if (Entrada.Botao(new Rect(cx + 400, cy, 150, 28), Contratacoes.ARodar ? "A ler o save..." : "Atualizar sugestoes")) Contratar();
         GUI.enabled = true;
-        if (Entrada.Botao(new Rect(cx + 560, cy, 130, 28), verTopo ? "Ver relatorio" : "Ver jogadores")) { verTopo = !verTopo; if (verTopo) Contratacoes.LerTopo(); }
+        if (Entrada.Botao(new Rect(cx + 560, cy, 130, 28), verTopo && !verOnze ? "Ver relatorio" : "Ver contratacoes")) { verTopo = verOnze || !verTopo; verOnze = false; if (verTopo) Contratacoes.LerTopo(); }
+        GUI.enabled = !Contratacoes.ARodar;
+        if (Entrada.Botao(new Rect(cx + 700, cy, 150, 28), "ESCALAR ONZE")) Escalar();
+        GUI.enabled = true;
         if (Entrada.Botao(new Rect(cx + 250, cy, 140, 28), "Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
         GUI.enabled = true;
         var rectFechar = new Rect(cx + cw - 90, cy, 90, 28);
         if (Entrada.Botao(rectFechar, "Fechar")) aberto = false;
         cy += 36;
+        if (verOnze) { DesenharOnze(cx, cy, cw, y + h - cy - 8); return; }
         if (verTopo) { DesenharTopo(cx, cy, cw, y + h - cy - 8); return; }
         // relatório com setas em vez de barra de rolagem
         float alturaLinha = 20;
@@ -596,12 +607,12 @@ public class Painel : MonoBehaviour
         });
     }
 
-    bool verTopo; string copiado = "";
+    bool verTopo, verOnze; string copiado = "";
 
     /// v1.10.2: o painel abre sempre nas indicações de jogadores; o relatório do treino fica a um clique ("Ver relatorio").
     void Abrir()
     {
-        aberto = true; verTopo = true; copiado = "";
+        aberto = true; verTopo = true; verOnze = false; copiado = "";
         try { Contratacoes.LerTopo(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] lista de jogadores: " + e.Message); }
         Plugin.Log.LogInfo($"[Treino] painel aberto: {Contratacoes.Topo.Count} jogadores na lista");
     }
@@ -634,6 +645,49 @@ public class Painel : MonoBehaviour
         }
     }
 
+    /// v1.12.0: onze à esquerda, banco e indisponíveis à direita. É só a sugestão: quem põe em campo é o usuário.
+    void DesenharOnze(float x, float y, float w, float h)
+    {
+        if (Escalacao.Lista.Count == 0) { GUI.Label(new Rect(x, y, w, 24), Contratacoes.ARodar ? "A ler o save..." : "Ainda sem onze: grava o jogo e clica em ESCALAR ONZE."); return; }
+        GUI.Label(new Rect(x, y, w, 22), $"{Escalacao.Jogo}  |  save de {Escalacao.Data}  |  {Escalacao.Jovens} jovens da casa no onze" + (Contratacoes.ARodar ? "  |  A ATUALIZAR..." : ""));
+        y += 26; h -= 26;
+        float meio = w / 2, ya = y, yb = y, fim = y + h;
+        GUI.Label(new Rect(x, ya, meio, 20), "ONZE"); ya += 20;
+        string tipo = "";
+        foreach (var j in Escalacao.Lista)
+        {
+            bool esq = j.Tipo == "ONZE";
+            float px = esq ? x : x + meio + 6;
+            if (!esq && j.Tipo != tipo) { tipo = j.Tipo; GUI.Label(new Rect(px, yb, meio, 20), tipo == "BANCO" ? "BANCO" : "NAO PODEM COMECAR"); yb += 20; }
+            float py = esq ? ya : yb, alto = esq ? 32 : 24;
+            if (py + alto > fim) continue;
+            string nota = j.Nota.Length > 0 ? " | " + j.Nota : "";
+            if (esq)
+            {
+                GUI.Label(new Rect(px, py, 186, 22), j.Lugar);
+                GUI.Label(new Rect(px + 190, py, meio - 194, 34), $"{j.Nome} ({j.Idade}) {j.Ca}, {j.Condicao}%{nota}");
+                ya += alto;
+            }
+            else { GUI.Label(new Rect(px, py, meio - 10, 22), $"{j.Nome} ({j.Idade}) {j.Ca}, {j.Condicao}%{nota}"); yb += alto; }
+        }
+    }
+
+    /// Mostra logo o último onze e atualiza-o com o save mais recente.
+    void Escalar()
+    {
+        if (Contratacoes.ARodar) return;
+        try { Escalacao.Ler(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] onze: " + e.Message); }
+        verOnze = true; aberto = true;
+        string antes = status;
+        status = "Onze: a ler o último save gravado (cerca de 1 minuto)...";
+        Contratacoes.Executar(Escalacao.Script, "escalacao.txt", (linhas, erro) =>
+        {
+            if (erro == null) try { Escalacao.Ler(); } catch (Exception e) { erro = "Onze: " + e.Message; }
+            status = erro ?? (ocupado ? antes : "Onze pronto. Vale para o último save gravado: grava antes de cada jogo.");
+            Plugin.Log.LogInfo("[Treino] onze: " + (erro ?? $"{Escalacao.Lista.Count} jogadores para {Escalacao.Jogo}"));
+        });
+    }
+
     /// Abre a ficha e fecha o painel para ela se ver. Se não der, deixa o nome copiado e diz porquê.
     void AbrirFicha(Contratacoes.Sugestao s)
     {
@@ -657,7 +711,7 @@ public class Painel : MonoBehaviour
         Contratacoes.Rodar((linhas, erro) =>
         {
             if (!ocupado) { relatorio.Clear(); relatorio.AddRange(linhas); topo = 0; }
-            if (erro == null) { Contratacoes.LerTopo(); verTopo = true; aberto = true; }
+            if (erro == null) { Contratacoes.LerTopo(); verTopo = true; verOnze = false; aberto = true; }
             status = erro ?? (ocupado ? antes : "Contratações prontas. Lista completa: contratacoes.txt (Abrir pasta).");
             Plugin.Log.LogInfo("[Treino] contratações: " + (erro ?? linhas.Count + " linhas"));
         });

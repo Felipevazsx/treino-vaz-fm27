@@ -185,7 +185,7 @@ def oferta(p, hoje, fim_epoca, verba):
     return t if custo(p) <= verba else t+' (vende antes)'
 
 
-def escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba):
+def escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba, ficha):
     """sugestoes-topo.txt: uma linha por sugestão, campos separados por tabulação, para o painel do plugin."""
     L, vistos = [], set()
     def campo(*c): L.append('\t'.join(str(x).replace('\t', ' ') for x in c))
@@ -196,11 +196,11 @@ def escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba):
             if e: break
         if not e: continue
         n, p = e; vistos.add(p.uid)
-        campo('JA', p.name, p.age, dono(p), d['grupo'], p.ability.current, p.ability.potential or '?', oferta(p, hoje, fim_epoca, verba), f"+{n-d['nivel0']:.0f} sobre {d['fraco'].name}")
+        campo('JA', p.name, p.age, dono(p), d['grupo'], p.ability.current, p.ability.potential or '?', oferta(p, hoje, fim_epoca, verba), f"+{n-d['nivel0']:.0f} sobre {d['fraco'].name}", ficha.get(p.uid, 0))
     for p, onde, nota in jovens:
         if p.uid in vistos: continue
         vistos.add(p.uid)
-        campo('PROMESSA', p.name, p.age, dono(p), onde.split(', ')[0], p.ability.current, p.ability.potential, oferta(p, hoje, fim_epoca, verba), nota)
+        campo('PROMESSA', p.name, p.age, dono(p), onde.split(', ')[0], p.ability.current, p.ability.potential, oferta(p, hoje, fim_epoca, verba), nota, ficha.get(p.uid, 0))
     f = Path(saida).with_name('sugestoes-topo.txt'); t = f.with_suffix('.tmp')
     t.write_text(f'{hoje:%d/%m/%Y}\t{dinheiro(verba)}\n'+'\n'.join(L)+'\n', encoding='utf-8'); os.replace(t, f)
 
@@ -222,6 +222,13 @@ def main(origem, saida):
         genero = lambda uid: clubes[uid].gender.raw if uid in clubes and clubes[uid].gender else None
         todos = [p for p in save.players() if p.name and p.ability.current
                  and (p.club_uid is None or genero(p.team_club_uid or p.club_uid) == eu.gender.raw)]
+        # número interno da pessoa no jogo (posição na base + 1, com o tipo 1 no byte de cima; conferido em 71 de 71 jogadores do Girona): serve para o painel abrir a ficha com um clique
+        ficha = {}
+        try:
+            reg = save._context.player_records()
+            ficha = {uid: (reg.pindexes[i]+1) | 0x01000000 for uid, i in reg.position_by_uid.items()}
+        except Exception as e:
+            print('fichas:', e)
         equipa = eu.teams[0].team_id
         try:
             from fmsave.readers import tactics as _t  # noqa: F401
@@ -317,7 +324,7 @@ def main(origem, saida):
           f'Filtro: até 32 anos, reputação compatível com o clube, salário atual até {dinheiro(teto)}/semana, sem quem trocou de clube há menos de 5 meses.',
           'Não verifico: interesse real do jogador, vaga de extracomunitário, licença, taxa do agente. O clube costuma pedir acima do valor.']
     extra, jovens = promessas(todos, eu, lista, hoje, verba, com_vendas, teto); S += extra
-    escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba)
+    escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba, ficha)
     saida = Path(saida); tmp = saida.with_suffix('.tmp')
     tmp.write_text('\n'.join(S)+'\n', encoding='utf-8'); os.replace(tmp, saida)
     print('\n'.join(S)); return chaves
