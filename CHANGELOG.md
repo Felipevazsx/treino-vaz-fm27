@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.18.0 (26/12/2026)
+
+**Leitura do estado dos jogadores ao vivo.** Condição, ritmo, lesões e suspensões passam a poder vir do jogo aberto, e não do último save.
+
 ## 1.17.0 (26/12/2026)
 
 **Onze sem botão.** Põe o onze sozinho, uma vez por dia de jogo. Nunca mexe durante uma partida ou enquanto o jogo processa.

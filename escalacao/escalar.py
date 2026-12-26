@@ -25,10 +25,11 @@ def _jogo(caminho):
         hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
         eq = clubes[s.managed_clubs()[0].club_uid].teams[0].team_id
         nomes = {t.team_id: c.short_name or c.name for c in clubes.values() for t in c.teams}
-        f = min((f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje), key=lambda f: f.date, default=None)
+        todos = [f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje]; f = min(todos, key=lambda f: f.date, default=None)
         if f is None: return None
         casa = f.home_team_id == eq
-        return dict(data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(f.away_team_id if casa else f.home_team_id),
+        eu = clubes[s.managed_clubs()[0].club_uid]
+        return dict(datas=sorted({f'{x.date:%Y-%m-%d}' for x in todos}), clube=[n for n in (eu.name, eu.short_name, eu.teams[0].name if hasattr(eu.teams[0], 'name') else None) if n], data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(f.away_team_id if casa else f.home_team_id),
                     clube_adv=next((c.uid for c in clubes.values() for t in c.teams if t.team_id == (f.away_team_id if casa else f.home_team_id)), None))
 
 
@@ -53,7 +54,7 @@ def ler(origem):
         if filho.returncode: raise RuntimeError('calendário: '+err.decode('utf-8', 'replace').strip().splitlines()[-1])
         g = json.loads(out.decode('utf-8'))
     finally: shutil.rmtree(pasta, ignore_errors=True)
-    d.update(save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
+    d.update(datas=g['datas'] if g else [], clube_nomes=g['clube'] if g else [], save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
              adversario=(g['adversario'], g['casa']) if g else None, rivais=d.pop('por_clube').get(g['clube_adv'] if g else None, []))
     return d
 
@@ -184,10 +185,14 @@ def vagas(d):
     return min(n, 15) if n >= 5 else BANCO
 
 
+PE_FRACO = False      # ver instrucoes()
+
+
 def instrucoes(d, r):
     """Uma linha por jogador do clube adversário: ficha, nome, pé (1 = forçar o pé mais fraco), pressão, marcação, desarme suave, motivo.
     Pressão e marcação vão como nota (0 = não): é o plugin que escolhe as mais altas entre os que vão mesmo jogar.
-    Regras de futebol, ainda não medidas no motor. Poucas de propósito: cada instrução pesa na complexidade da tática."""
+    Medido no Lab em 25/12/2026 (M1 com o Girona, 3.600 jogos por versão contra os seis grandes ingleses): forçar o pé mais fraco tirou
+    pontos (-0,071 ± 0,056 por jogo), por isso está desligado em PE_FRACO; as outras não mostraram ganho nem perda. Contra equipas fracas não foi medido."""
     media = lambda *v: sum(v)/len(v)
     veloz = lambda p: media(p.attributes.pace, p.attributes.acceleration)
     z = [veloz(r['E'][j]) for i, j in enumerate(r['onze']) if r['chaves'][i][0] == 'DC']
@@ -197,7 +202,7 @@ def instrucoes(d, r):
         a, u = p.attributes, d['ficha'].get(p.uid)
         if a is None or not u: continue
         gr = C.fam(p, 'GK') >= 15; mot = []
-        pe = int(not gr and abs((p.left_foot or 0)-(p.right_foot or 0)) >= 6 and min(p.left_foot or 0, p.right_foot or 0) <= 12)
+        pe = int(PE_FRACO and not gr and abs((p.left_foot or 0)-(p.right_foot or 0)) >= 6 and min(p.left_foot or 0, p.right_foot or 0) <= 12)
         if pe: mot.append('pé fraco: '+('esquerdo' if p.left_foot < p.right_foot else 'direito'))
         saida = media(a.composure, a.first_touch, a.passing, a.decisions)         # como sai a jogar sob pressão
         press = round(20-saida, 1) if saida < 13 else 0
@@ -235,7 +240,9 @@ def main(origem, saida):
     if len(at) == 11 and all(x.player_uid in pos for x in at): S.append(f"  soma {sum(val[x.slot][pos[x.player_uid]] for x in at):.0f}; sugerido {r['total']:.0f}; sem a regra dos jovens {r['livre_v']:.0f}")
     saida = Path(saida)
     A = [T[0]]+['\t'.join(map(str, x)) for x in instrucoes(d, r)]
-    for f, l in ((saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
+    # dias de jogo marcados: o plugin grava sozinho nesses dias
+    J = ['\t'.join(d.get('clube_nomes') or [])]+['/'.join(reversed(x.split('-'))) for x in d.get('datas') or []]
+    for f, l in ((saida.with_name('escalacao-jogos.txt'), J), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
         t = f.with_suffix('.tmp'); t.write_text('\n'.join(l)+'\n', encoding='utf-8'); os.replace(t, f)
     return d, r, B, S
 
