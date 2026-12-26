@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.25.1")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.25.2")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -26,8 +26,9 @@ public class Plugin : BasePlugin
     /// v1.25.0: a carreira mudou (ou o save voltou atrás): esquece tudo o que estava em memória e lê a pasta dela.
     internal static void CarregarCarreira(int hoje)
     {
-        Memoria.Esquecer(); MemoriaDias.Esquecer(); Evolucao.Esquecer(); Afinador.Esquecer(); Experimentador.Esquecer(); Auditor.Esquecer();
+        Memoria.Esquecer(); MemoriaDias.Esquecer(); Evolucao.Esquecer(); Leitor.Esquecer(); Afinador.Esquecer(); Experimentador.Esquecer(); Auditor.Esquecer();
         Cfg.Afinaveis = afinaveis;
+        try { Carreira.EmendarNomes(); } catch (Exception e) { Log.LogWarning("[Treino] nomes das equipas: " + e.Message); }
         if (Cfg.Afinar)
         {
             Afinador.Carregar(Cfg); Experimentador.Carregar();
@@ -293,7 +294,7 @@ public class Painel : MonoBehaviour
                 // v1.9.0: sem jogadores (sem clube, equipa a carregar) o ciclo corria inteiro todos os dias para nada
                 Leitor.TemJogadores(tem =>
                 {
-                if (!tem) { emCiclo = false; ultimaDataVista = 0; proximaData = Time.unscaledTime + 120f; status = "Automático: sem jogadores para treinar — volto a ver daqui a 2 minutos."; return; }
+                if (!tem) { emCiclo = false; ultimaDataVista = 0; proximaData = Time.unscaledTime + 120f; status = "Automático: sem jogadores para treinar ou o jogo está ocupado — volto a ver daqui a 2 minutos."; return; }
                 inicioEm = Time.unscaledTime + SegundosAviso;
                 Plugin.Log.LogInfo($"[Treino] aviso: ciclo automático começa em {SegundosAviso}s");
                 Dados.Depois(SegundosAviso, () =>
@@ -424,7 +425,7 @@ public class Painel : MonoBehaviour
 
     void ComEquipes(Action<List<Equipe>> entao)
     {
-        Leitor.Equipes(l => { equipes = l; Plugin.Log.LogInfo($"[Treino] equipes: {string.Join(", ", l.Select(q => q.Nome + (q.Principal ? "*" : "")))}"); entao(l); });
+        Leitor.EquipesComNome(l => { equipes = l; Plugin.Log.LogInfo($"[Treino] equipes: {string.Join(", ", l.Select(q => q.Nome + (q.Principal ? "*" : "")))}"); entao(l); });
     }
 
     // v1.9.0: a verificação só relê quem mudou; tempos de cada fase vão para o relatório
@@ -449,6 +450,13 @@ public class Painel : MonoBehaviour
         bool semanaOk = true;
         ComEquipes(lista =>
         {
+            // v1.25.2: sem o nome verdadeiro não treina: o automático volta a tentar daqui a 2 minutos
+            if (!verificando && lista.Count > 0 && Leitor.Incompletas(lista))
+            {
+                if (cicloAuto) { ultimaDataVista = 0; proximaData = Time.unscaledTime + 120f; }
+                cicloAuto = false; trabalhando = false; emCiclo = false;
+                Fim("O jogo ainda não deu todas as equipas com o nome: não mexi em nada, tenta daqui a pouco."); return;
+            }
             equipasTotal = Math.Max(1, lista.Count);
             if (lista.Count == 0) { verificando = false; cicloAuto = false; trabalhando = false; emCiclo = false; Fim("Nenhuma equipe encontrada (abre um save e vai à tela Treino)."); return; }
             int total = 0, mudancas = 0;

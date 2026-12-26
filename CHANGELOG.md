@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.25.2 (26/12/2026)
+
+**Esperar por todas as equipas e pelos seus nomes.** Com o jogo ocupado, a lista de equipas ou os nomes vinham vazios. O histórico ficava com nomes como 'Equipe 1', o menu do calendário não encontrava a equipa e, em 01/01/2028, o Sub-19 e o Girona B ficaram sem ciclo de treino. Agora o treino tenta cinco vezes e, se ainda faltar alguma coisa, não mexe em nada e volta dois minutos depois. As linhas antigas passam para a equipa verdadeira, descoberta pelos jogadores, com cópia guardada. O onze do dia do jogo não espera por isto. Ainda por ver no jogo.
+
 ## 1.25.1 (26/12/2026)
 
 **Ouvir o fisioterapeuta no mesmo dia.** O fisioterapeuta só recusa uma intensidade depois de ela ser posta. O plugin via a recusa na releitura, mas só baixava o jogador no ciclo seguinte: em 18/12/2027 foram 11 jogadores uma semana na intensidade errada. Agora baixa-os logo na verificação, no máximo duas vezes por jogador, e volta a reler para confirmar. A fotografia do dia passa a guardar a intensidade final, para a aprendizagem não contar como Dupla quem treinou em Normal. Ainda por ver no jogo.

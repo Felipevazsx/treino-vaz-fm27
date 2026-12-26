@@ -46,8 +46,8 @@ dotnet run --project testes -c Release
 
 ## O que está provado e o que não está
 
-- Provado no jogo: treino, conversas, memória separada por carreira, onze e banco, instruções ao adversário, pôr e tirar jogadores da lista de venda, pôr na lista de empréstimos e a troca rápida (onze e banco em 2,1 segundos).
-- Por provar no jogo: baixar logo a intensidade que o fisioterapeuta recusa (1.25.1).
+- Provado no jogo: treino, conversas, memória separada por carreira, baixar logo a intensidade que o fisioterapeuta recusa, onze e banco, instruções ao adversário, pôr e tirar jogadores da lista de venda, pôr na lista de empréstimos e a troca rápida (onze e banco em 2,1 segundos).
+- Por provar no jogo: esperar por todas as equipas e pelos nomes delas quando o jogo está ocupado (1.25.2).
 - Por provar no jogo: respostas automáticas a propostas e a escalação automática no dia do jogo com a ordem nova da 1.24.0.
 - Os pesos do nível de cada jogador são estimativas, não valores oficiais do jogo.
 

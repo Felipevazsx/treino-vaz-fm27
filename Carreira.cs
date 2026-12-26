@@ -107,6 +107,45 @@ internal static class Carreira
         }
     }
 
+    static bool Provisorio(string nome) => nome.StartsWith("Equipe ") && int.TryParse(nome.Substring(7), out _);
+
+    /// v1.25.2: linhas gravadas com "Equipe 1/2/3" (o jogo não disse o nome) passam para a equipa verdadeira. Quem a diz são os
+    /// jogadores: a equipa em que estavam na fotografia mais próxima. Sem maioria clara a linha fica como está. Devolve quantas emendou.
+    public static int EmendarNomes()
+    {
+        string fe = Arq("evolucao.csv"), fh = Arq("eficacia-historico.csv");
+        if (!File.Exists(fe)) return 0;
+        var evo = File.ReadAllLines(fe, Encoding.UTF8).Select(l => l.Split(';')).ToList();
+        var hist = File.Exists(fh) ? File.ReadAllLines(fh, Encoding.UTF8).Select(l => l.Split(';')).ToList() : new List<string[]>();
+        bool Foto(string[] c) => c.Length >= 12 && int.TryParse(c[0], out _);
+        if (!evo.Any(c => Foto(c) && Provisorio(c[3])) && !hist.Any(c => c.Length == 4 && Provisorio(c[1]))) return 0;
+
+        var certas = evo.Where(c => Foto(c) && !Provisorio(c[3])).GroupBy(c => c[1]).ToDictionary(g => g.Key, g => g.Select(c => (Dia: int.Parse(c[0]), Eq: c[3])).ToList());
+        var doDia = new Dictionary<(string Dia, string Prov), string>();
+        foreach (var g in evo.Where(c => Foto(c) && Provisorio(c[3])).GroupBy(c => (c[0], c[3])))
+        {
+            int dia = int.Parse(g.Key.Item1);
+            var votos = g.Where(c => certas.ContainsKey(c[1])).Select(c => certas[c[1]].OrderBy(x => Math.Abs(x.Dia - dia)).First().Eq).GroupBy(x => x).OrderByDescending(x => x.Count()).ToList();
+            if (votos.Count > 0 && votos[0].Count() * 3 >= votos.Sum(v => v.Count()) * 2) doDia[g.Key] = votos[0].Key;
+        }
+        // dias sem fotografias: o lugar na lista é sempre da mesma equipa, se todos os dias conhecidos concordarem
+        var geral = doDia.GroupBy(k => k.Key.Prov).Where(g => g.Select(x => x.Value).Distinct().Count() == 1).ToDictionary(g => g.Key, g => g.First().Value);
+        string Certo(string dia, string prov) => doDia.TryGetValue((dia, prov), out var n) || geral.TryGetValue(prov, out n) ? n : prov;
+
+        int feitas = 0;
+        foreach (var c in evo.Where(c => Foto(c) && Provisorio(c[3]))) { string n = Certo(c[0], c[3]); if (n != c[3]) { c[3] = n; feitas++; } }
+        foreach (var c in hist.Where(c => c.Length == 4 && Provisorio(c[1]))) { string n = Certo(c[0], c[1]); if (n != c[1]) { c[1] = n; feitas++; } }
+        if (feitas == 0) return 0;
+        var vistos = new HashSet<string>();
+        hist = hist.Where(c => c.Length != 4 || vistos.Add(c[0] + ";" + c[1] + ";" + c[2])).ToList();     // o mesmo dia podia ter sido lido outra vez já com nome
+        string copia = Arq("antes-dos-nomes-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")); Directory.CreateDirectory(copia);
+        foreach (var f in new[] { fe, fh }) if (File.Exists(f)) File.Copy(f, Path.Combine(copia, Path.GetFileName(f)));
+        File.WriteAllLines(fe, evo.Select(c => string.Join(";", c)), new UTF8Encoding(false));
+        if (hist.Count > 0) File.WriteAllLines(fh, hist.Select(c => string.Join(";", c)), new UTF8Encoding(false));
+        Plugin.Log.LogInfo($"[Treino] nomes das equipas: emendei {feitas} linhas do histórico (cópia em {Path.GetFileName(copia)})");
+        return feitas;
+    }
+
     static void TirarFotosMas(string f)
     {
         if (!File.Exists(f)) return;

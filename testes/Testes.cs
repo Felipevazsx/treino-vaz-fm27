@@ -103,6 +103,15 @@ namespace TreinoVaz
             Afinador.CorrigirFotos(740311, new Dictionary<long, string> { [1] = "Meia Intensidade" });
             var ft = L("evolucao.csv").Select(l => l.Split(';')).ToList();
             Ver(ft.Count == 5 && ft.Count(x => x[9] == "Meia Intensidade") == 1 && ft.Single(x => x[9] == "Meia Intensidade") is var u && u[0] == "740311" && u[1] == "1", "a fotografia corrigida é só a desse jogador nesse dia");
+            Abrir("50-1", 730000);
+            string Eq(string foto, string eq) => foto.Replace(";Equipa;", ";" + eq + ";");
+            File.WriteAllLines(Carreira.Arq("evolucao.csv"), new[] { "dia;id;nome;equipe;principal;idade;soma;nota;cond;intensidade;foco;conversa",
+                Eq(Foto(729980, 1, 400), "A"), Eq(Foto(729980, 2, 400), "A"), Eq(Foto(729980, 3, 400), "B"), Eq(Foto(729987, 1, 401), "Equipe 1"), Eq(Foto(729987, 2, 401), "Equipe 1"), Eq(Foto(729987, 3, 401), "Equipe 2"), Eq(Foto(729987, 9, 401), "Equipe 3") });
+            File.WriteAllLines(Carreira.Arq("eficacia-historico.csv"), new[] { "729987;Equipe 1;X;70", "729987;A;X;71", "729990;Equipe 2;X;60", "729990;Equipe 3;X;50" });
+            Ver(Carreira.EmendarNomes() == 5, "emenda as linhas cuja equipa se consegue saber");
+            Ver(L("evolucao.csv").Count(l => l.Contains(";A;")) == 4 && L("evolucao.csv").Count(l => l.Contains(";B;")) == 2 && L("evolucao.csv").Count(l => l.Contains(";Equipe 3;")) == 1, "cada jogador na sua equipa; sem certeza fica como estava");
+            Ver(L("eficacia-historico.csv").SequenceEqual(new[] { "729987;A;X;70", "729990;B;X;60", "729990;Equipe 3;X;50" }), "histórico da eficácia com nome e sem linhas repetidas");
+            Ver(Carreira.EmendarNomes() == 0 && Directory.GetDirectories(Carreira.Pasta, "antes-dos-nomes-*").Length == 1, "segunda vez não muda nada; guardou uma cópia");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 
             Directory.Delete(Plugin.Pasta, true);
@@ -117,7 +126,7 @@ namespace TreinoVaz
         static int Reais(string pasta, int dia)
         {
             Plugin.Pasta = pasta; var c = new Config(); Abrir("ensaio", dia);
-            Console.WriteLine($"teste anulado: {Carregar(c, dia)}; elogiar {c.ElogiarAPartir}; dupla {c.CondicaoMinimaDupla}");
+            int nomes = Carreira.EmendarNomes(); Console.WriteLine($"nomes emendados: {nomes}; teste anulado: {Carregar(c, dia)}; elogiar {c.ElogiarAPartir}; dupla {c.CondicaoMinimaDupla}");
             foreach (var f in Directory.GetFiles(Carreira.Pasta)) { string a = Path.Combine(pasta, Path.GetFileName(f)); Console.WriteLine($"{Path.GetFileName(f)}: {File.ReadLines(a).Count()} -> {File.ReadLines(f).Count()} linhas"); }
             Console.WriteLine(string.Join(", ", Afinador.PesoFoco.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value:0.00}")));
             return 0;

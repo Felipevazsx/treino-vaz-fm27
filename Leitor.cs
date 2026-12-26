@@ -10,7 +10,7 @@ internal sealed class Equipe
 {
     public string Nome;
     public long Id;
-    public bool Principal;
+    public bool Principal, SemNome;      // SemNome: o jogo não disse o nome e "Equipe N" é só um lugar na lista
     public TypedValue Ref;
 }
 
@@ -93,12 +93,29 @@ internal static class Leitor
     static readonly string[] ListasAtributos = { "AttributesTechnical", "AttributesSetPieces", "AttributesMental", "AttributesPhysical", "AttributesGoalkeeping" };
     static readonly string[] CamposAtributo = { "AttributeTypeInfo.Name", "AttributeValues.PropertyValue", "AttributeTypeInfo.AttributeHighlightCategory" };
 
+    // v1.25.2: em 01/01/2028 a lista de equipas veio vazia, ficou só a principal e o Sub-19 e o B não tiveram ciclo
+    static int maisEquipas; static bool listaVazia;
+    public static void Esquecer() => maisEquipas = 0;           // outra carreira pode ter menos equipas
+    /// Faltam equipas (já vi mais nesta carreira) ou nomes.
+    public static bool Incompletas(List<Equipe> l) => l.Count == 0 || l.Any(q => q.SemNome) || listaVazia && maisEquipas > 1;
+
+    static readonly Dictionary<long, string> nomes = new();     // v1.25.2: nomes já lidos nesta sessão, por número da equipa
+
+    /// v1.25.2: com o jogo ocupado o nome vem vazio. O treino precisa dele (menu do calendário, histórico por equipa): tenta 5 vezes,
+    /// de 2 em 2 segundos. Quem só precisa da equipa (o onze, as vendas) usa Equipes e não espera.
+    public static void EquipesComNome(Action<List<Equipe>> pronto, int tentativas = 5) => Equipes(l =>
+    {
+        if (tentativas > 1 && (listaVazia || Incompletas(l))) Depois(2f, () => EquipesComNome(pronto, tentativas - 1));
+        else pronto(l);
+    });
+
     public static void Equipes(Action<List<Equipe>> pronto)
     {
         string e = NovoEscopo();
         LerTodos(new[] { "Human.Club.TrainingTeams", "Human.Team", "Human.Team.UniqueId" }, topo =>
         {
             var refs = Linhas(Pegar(topo, "Human.Club.TrainingTeams"));
+            listaVazia = refs.Count == 0; maisEquipas = Math.Max(maisEquipas, refs.Count);
             if (refs.Count == 0 && Pegar(topo, "Human.Team") is TypedValue t) refs.Add(t);
             long? principal = Numero(Pegar(topo, "Human.Team.UniqueId"));
             var caminhos = new List<string>();
@@ -114,11 +131,14 @@ internal static class Leitor
                 var lista = refs.Select((r, i) =>
                 {
                     long id = Numero(Pegar(v, $"{e}.T{i}.team.UniqueId")) ?? 0;
+                    string nome = Dados.LimparNome(Texto(Pegar(v, $"{e}.T{i}.team.Name")));
+                    if (string.IsNullOrWhiteSpace(nome)) nomes.TryGetValue(id, out nome); else if (id != 0) nomes[id] = nome;
+                    bool sem = string.IsNullOrWhiteSpace(nome);
                     return new Equipe
                     {
                         Ref = r,
                         Id = id,
-                        Nome = Dados.LimparNome(Texto(Pegar(v, $"{e}.T{i}.team.Name"))) ?? $"Equipe {i + 1}",
+                        Nome = sem ? $"Equipe {i + 1}" : nome, SemNome = sem,
                         Principal = principal.HasValue ? id == principal : Verdade(Pegar(v, $"{e}.T{i}.team.IsFirstTeam")),
                     };
                 }).OrderByDescending(q => q.Principal).ToList();
@@ -131,9 +151,9 @@ internal static class Leitor
     public static void TemJogadores(Action<bool> pronto)
     {
         // mesmo caminho que a leitura normal usa (equipa segurada no escopo), para nunca dar "sem jogadores" por engano
-        Equipes(l =>
+        EquipesComNome(l =>
         {
-            if (l.Count == 0) { pronto(false); return; }
+            if (Incompletas(l)) { pronto(false); return; }
             string e = NovoEscopo();
             for (int i = 0; i < l.Count; i++) Segurar($"{e}.T{i}.team", l[i].Ref);
             var cam = l.Select((_, i) => $"{e}.T{i}.team.PlayersAvailableForTraining").ToList();
