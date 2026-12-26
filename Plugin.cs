@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.22.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.23.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -129,6 +129,7 @@ public class Painel : MonoBehaviour
                         if (int.TryParse(cmd.Substring(5).Trim(), out int nf) && nf >= 1 && nf <= Contratacoes.Topo.Count) AbrirFicha(Contratacoes.Topo[nf - 1]);
                     }
                     else if (cmd.StartsWith("propostas")) Propostas.Tratar(true, x => Plugin.Log.LogInfo("[Treino] propostas, só ver: " + x));
+            else if (cmd.StartsWith("vendas")) Vendas.Executar(Vendas.LerOrdens(), !cmd.Contains("fazer"), x => Plugin.Log.LogInfo("[Treino] vendas: fim. " + x));
             else if (cmd.StartsWith("explorar")) Vivo.Explorar(x => Plugin.Log.LogInfo("[Treino] " + x));
             else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
                     else if (cmd.StartsWith("diretor")) RodarDiretor();
@@ -805,6 +806,13 @@ public class Painel : MonoBehaviour
         if (Diretor.Vence(Escalacao.DataSave, Plugin.DiasDiretor)) RodarDiretor();
     }
 
+    /// v1.23.0: cumpre as ordens do diretor (pôr à venda, emprestar, tirar da lista) assim que o jogo deixar.
+    void Vender(int vez = 0)
+    {
+        if (ocupado || emCiclo || Vendas.ACorrer || Partida.Impede() != null) { if (vez < 60) Dados.Depois(5f, () => Vender(vez + 1)); return; }
+        Vendas.Executar(Vendas.LerOrdens(), false, r => { if (r.Length > 0) Avisar("DIRETOR: lista de transferências", r, 15f); });
+    }
+
     void MostrarDiretor() { relatorio.Clear(); relatorio.AddRange(Diretor.Linhas); topo = 0; }
 
     void RodarDiretor()
@@ -821,6 +829,7 @@ public class Painel : MonoBehaviour
                 // a lista de contratações também fica em dia, sem abrir nada
                 Contratacoes.Rodar((_, e2) => { if (e2 == null) Contratacoes.LerTopo(); Plugin.Log.LogInfo("[Treino] contratações em segundo plano: " + (e2 ?? "atualizadas")); });
             }
+            if (erro == null && Plugin.ResponderPropostas) Vender();
             Plugin.Log.LogInfo("[Treino] diretor: " + (erro ?? $"relatório de {Diretor.Data} pronto, {Diretor.Linhas.Count} linhas"));
         }, true);
     }

@@ -147,12 +147,19 @@ internal static class Vivo
                 foreach (var n in nomes)
                 {
                     var x = Pegar(v, e + "." + n); var ri = x == null || x.IsNull ? null : x.Get()?.TryCast<SI.Interop.InteropReference>();
-                    string d = x == null || x.IsNull ? "∅" : Descrever(x); if (d.Length > 600) d = d.Substring(0, 600) + "…";
+                    string d = x == null || x.IsNull ? "∅" + Precisa(r, ps[nomes.IndexOf(n)].ID) : Descrever(x); if (d.Length > 600) d = d.Substring(0, 600) + "…";
                     s.AppendLine($"  {n}\t{d}{(ri == null ? "" : " ids[" + Ids(ri) + "]")}{string.Concat(Linhas(x).Take(3).Select(y => " item[" + Ids(y == null || y.IsNull ? null : y.Get()?.TryCast<SI.Interop.InteropReference>()) + "]"))}");
                 }
                 Tudo(nome, refs.Skip(1).ToList(), depois);
             }, 5f);
         }
+    }
+
+    /// Contextos de que a propriedade precisa (para saber porque veio vazia).
+    static string Precisa(SI.Interop.InteropReference r, uint id)
+    {
+        try { var l = new Il2CppSystem.Collections.Generic.List<ContextID>(); r.GetContexts(id, l); var o = new List<string>(); for (int i = 0; i < l.Count; i++) o.Add(l[i].ToString()); return o.Count == 0 ? "" : " precisa de " + string.Join(", ", o); }
+        catch { return ""; }
     }
 
     static string Ids(SI.Interop.InteropReference r)

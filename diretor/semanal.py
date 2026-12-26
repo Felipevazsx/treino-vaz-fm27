@@ -131,7 +131,7 @@ def main(origem, saida):
         a, b = curva.get(p.age), curva.get(min(35, (p.age or 0)+anos))
         return round(min(p.ability.potential, p.ability.current+(b-a)*p.ability.potential)) if a and b and p.ability.potential else p.ability.current
     ref = max((d['min'].get(p.uid, (0,))[0] for p in P.el), default=0)      # quem mais jogou: medida do tempo de jogo possível
-    G = {k: [] for k in ('LISTA', 'VENDER', 'OUVIR', 'EMPRESTAR', 'RENOVAR', 'USAR')}; tudo = []; M = []
+    G = {k: [] for k in ('LISTA', 'VENDER', 'OUVIR', 'EMPRESTAR', 'RENOVAR', 'USAR')}; tudo = []; M = []; ordens = []
     for p in sorted(P.meus, key=lambda p: -p.ability.current):
         if p.ability.current < 95 and (p.ability.potential or 0) < 140:
             if not p.on_loan: M.append((p, *minimo(p, 'fica', False, False)))
@@ -152,6 +152,7 @@ def main(origem, saida):
         elif val*TAXA >= 3e7:
             ganho = compra(P, P.forca([q for q in P.el if q is not p])[1], cand, val*.5*TAXA/1e6, 2)[0]-perda
             if p.uid not in tit and ganho > .08: s = 'OUVIR'; G[s].append((val, f"{p.name} ({p.age}): só acima de {reais(val*1.25)}; não está no melhor onze"))
+        if do_clube and s in ('VENDER', 'EMPRESTAR') and not fora(p): ordens.append((p, s))
         if do_clube: M.append((p, *minimo(p, s, p.uid in tit or mn >= .35*ref > 0, futuro)))
         if do_clube and not fora(p) and meses is not None and meses <= 14 and s not in ('VENDER', 'NA LISTA') and (p.uid in tit or futuro or lugar <= 2*vagas): G['RENOVAR'].append((perda*1000+p.ability.current, f"{p.name} ({p.age}): contrato acaba em {c.end:%m/%Y}" + (', é do melhor onze' if p.uid in tit else '')))
         if p.uid in tit and do_clube and mn < 300 and hoje.month in (10, 11, 12, 1, 2, 3, 4): G['USAR'].append((perda, f"{p.name}: está no melhor onze e só tem {mn} minutos"))
@@ -220,7 +221,8 @@ def main(origem, saida):
     # uma linha curta para o aviso no ecrã: só o que pede uma decisão
     so = lambda k: G[k][0][1].split(' (')[0].split(':')[0]
     av = ' | '.join([f'{t}: {so(k)}'+(f' +{len(G[k])-1}' if len(G[k]) > 1 else '') for k, t in (('RENOVAR', 'Renovar'), ('VENDER', 'Vender'), ('EMPRESTAR', 'Emprestar'), ('USAR', 'Dar minutos')) if G[k]]) or 'Nada urgente esta semana'
-    for a, t in ((saida.with_name('propostas-minimos.txt'), ''.join(f'{d["ficha"][p.uid]}\t{pc}\t{int(em)}\t{p.name}\n' for p, pc, em in M if p.uid in d['ficha'])), (saida.with_name('diretor-aviso.txt'), av+'\n'), (saida, '\n'.join(S)), (saida.with_name('diretor-painel.txt'), '\n'.join([f'{hoje:%d/%m/%Y}']+T)+'\n'), (est, json.dumps(estado))):
+    acc = [(d['ficha'][p.uid], o, p.name) for p, s in ordens for o in [s] if p.uid in d['ficha']]
+    for a, t in ((saida.with_name('diretor-accoes.txt'), ''.join(f'{i}\t{o}\t{n}\n' for i, o, n in acc)), (saida.with_name('propostas-minimos.txt'), ''.join(f'{d["ficha"][p.uid]}\t{pc}\t{int(em)}\t{p.name}\n' for p, pc, em in M if p.uid in d['ficha'])), (saida.with_name('diretor-aviso.txt'), av+'\n'), (saida, '\n'.join(S)), (saida.with_name('diretor-painel.txt'), '\n'.join([f'{hoje:%d/%m/%Y}']+T)+'\n'), (est, json.dumps(estado))):
         x = a.with_suffix('.tmp'); x.write_text(t, encoding='utf-8'); os.replace(x, a)
     return S
 

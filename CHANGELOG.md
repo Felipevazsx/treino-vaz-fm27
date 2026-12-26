@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.23.0 (26/12/2026)
+
+**Listas de venda e empréstimo sem abrir o ecrã.** O plugin monta a folha do jogo em segundo plano e relê o estado para confirmar. Ainda por provar no jogo.
+
 ## 1.22.0 (26/12/2026)
 
 **Mínimo por jogador nas propostas.** O diretor calcula um mínimo para cada um, porque uma percentagem única vendia barato os mais valiosos. Sem leitura segura, recusa.
