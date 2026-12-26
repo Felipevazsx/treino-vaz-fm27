@@ -212,7 +212,7 @@ internal static class Adversario
             List<LinhaRival> ultima = null;
 
             // a releitura abre um contexto novo, para ler o que o jogo guardou e não o que eu acabei de escrever no meu
-            void Conferir(List<(LinhaRival X, int C, int O)> q, int vez, Action<List<(LinhaRival X, int C, int O)>> depois) => Depois(0.6f, () => LerLinhas(tatica, (n, _) =>
+            void Conferir(List<(LinhaRival X, int C, int O)> q, int vez, Action<List<(LinhaRival X, int C, int O)>> depois) => Depois(0.4f, () => LerLinhas(tatica, (n, _) =>
             {
                 var mal = q.Where(f => n == null || Numero(n.FirstOrDefault(y => y.Id == f.X.Id)?.Valor[f.C]) != f.X.Opcoes[f.C][f.O].Numero).ToList();
                 if (mal.Count > 0 && vez < 2) { Conferir(q, vez + 1, depois); return; }
@@ -238,7 +238,7 @@ internal static class Adversario
                 Ronda(fila.Skip(1).ToList(), 0);
 
                 // o que não ficou volta a ser escrito, mais devagar, num contexto novo
-                void Ronda(List<(LinhaRival X, int C, int O)> q, int n) => EscreverTodas(q, f, n == 0 ? .35f : 1f, () => Conferir(fila, 1, mal2 =>
+                void Ronda(List<(LinhaRival X, int C, int O)> q, int n) => EscreverTodas(q, f, n == 0 ? .2f : 1f, () => Conferir(fila, 1, mal2 =>
                 {
                     if (mal2.Count > 0 && n < 2 && ultima != null)
                     {

@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.24.0 (26/12/2026)
+
+**Escalação muito mais rápida.** O save lido fica guardado e só se volta a ler quando muda: a conta do onze caiu de 55 para 4,4 segundos com o mesmo resultado. As trocas seguem todas e são confirmadas no fim. Em dia de jogo o treino espera pelo onze, porque antes passava à frente e a partida abria primeiro. O diretor e as contratações partilham uma só leitura (de 93 para 62 segundos).
+
 ## 1.23.0 (26/12/2026)
 
 **Listas de venda e empréstimo sem abrir o ecrã.** O plugin monta a folha do jogo em segundo plano e relê o estado para confirmar. Ainda por provar no jogo.

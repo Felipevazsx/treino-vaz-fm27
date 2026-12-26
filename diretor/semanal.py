@@ -43,8 +43,8 @@ def ler(origem):
         d = dict(hoje=s.info.game_date); cl = {c.uid: c for c in s.clubs()}; eu = d['eu'] = cl[s.managed_clubs()[0].club_uid]
         gen = lambda u: cl[u].gender.raw if u in cl and cl[u].gender else None
         d['todos'] = [p for p in s.players() if p.name and p.ability.current and (p.club_uid is None or gen(p.team_club_uid or p.club_uid) == eu.gender.raw)]
-        d['tatica'] = min((t for t in s.tactics() if t.team_id == eu.teams[0].team_id), key=lambda t: t.index)
-        d['fin'] = [f for f in s.finances() if f.club_uid == eu.uid]
+        d['taticas'] = [t for t in s.tactics() if t.team_id == eu.teams[0].team_id]; d['tatica'] = min(d['taticas'], key=lambda t: t.index)
+        d['fin'] = [f for f in s.finances() if f.club_uid == eu.uid]; d['contas'] = d['fin'][-1] if d['fin'] else None; d['save'] = origem.name
         try: reg = s._context.player_records(); d['ficha'] = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items()}
         except Exception: d['ficha'] = {}
         d['clubes'] = cl; d['staff'] = list(s.staff()); d['livres'] = [x for x in s.staff_candidates() if str(x.employment) == 'free_agent']; d['lesoes'] = list(s.injuries()); d['min'] = {}
@@ -224,6 +224,9 @@ def main(origem, saida):
     acc = [(d['ficha'][p.uid], o, p.name) for p, s in ordens for o in [s] if p.uid in d['ficha']]
     for a, t in ((saida.with_name('diretor-accoes.txt'), ''.join(f'{i}\t{o}\t{n}\n' for i, o, n in acc)), (saida.with_name('propostas-minimos.txt'), ''.join(f'{d["ficha"][p.uid]}\t{pc}\t{int(em)}\t{p.name}\n' for p, pc, em in M if p.uid in d['ficha'])), (saida.with_name('diretor-aviso.txt'), av+'\n'), (saida, '\n'.join(S)), (saida.with_name('diretor-painel.txt'), '\n'.join([f'{hoje:%d/%m/%Y}']+T)+'\n'), (est, json.dumps(estado))):
         x = a.with_suffix('.tmp'); x.write_text(t, encoding='utf-8'); os.replace(x, a)
+    # as contratações saem da mesma leitura
+    try: C.main(d, saida.with_name('contratacoes.txt'))
+    except Exception as e: print('contratações:', e, file=sys.stderr)
     return S
 
 

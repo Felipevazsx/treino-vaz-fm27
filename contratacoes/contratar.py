@@ -217,8 +217,7 @@ def escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba, ficha):
     t.write_text(f'{hoje:%d/%m/%Y}\t{dinheiro(verba)}\n'+'\n'.join(L)+'\n', encoding='utf-8'); os.replace(t, f)
 
 
-def main(origem, saida):
-    global LUGARES; LUGARES = Path(saida).with_name('escalacao-lugares.txt')
+def ler(origem):
     import desktop_save_compat
     desktop_save_compat.install()
     import fmsave
@@ -252,6 +251,14 @@ def main(origem, saida):
             contas = [f for f in save.finances() if f.club_uid == eu.uid][-1]
         except Exception:
             contas = None
+    return dict(hoje=hoje, clubes=clubes, eu=eu, todos=todos, ficha=ficha, taticas=taticas, contas=contas, save=origem.name)
+
+
+def main(origem, saida):
+    """origem: o save, ou o que o relatório do diretor já leu dele (assim não se lê duas vezes)."""
+    global LUGARES; LUGARES = Path(saida).with_name('escalacao-lugares.txt')
+    d = origem if isinstance(origem, dict) else ler(origem)
+    hoje, clubes, eu, todos, ficha, taticas, contas = (d[k] for k in ('hoje', 'clubes', 'eu', 'todos', 'ficha', 'taticas', 'contas'))
     if not taticas:
         raise ValueError('Não achei a tática do teu time no save')
     ativa = min(taticas, key=lambda t: t.index)
@@ -307,7 +314,7 @@ def main(origem, saida):
         return (f"   {p.name} ({p.age}, {dono or 'sem clube'}) CA {p.ability.current}/{pot} | nível {n:.0f} (+{n-d['nivel0']:.0f}) | {preco} | "
                 f"sal. {sal}/sem | contrato {fim.strftime('%m/%Y') if fim else '-'} | +{(n-d['nivel0'])*d['peso']:.2f}")
 
-    S = [f"CONTRATAÇÕES para \"{ativa.name}\" - {eu.name}, {hoje:%d/%m/%Y} (save {origem.name})",
+    S = [f"CONTRATAÇÕES para \"{ativa.name}\" - {eu.name}, {hoje:%d/%m/%Y} (save {d['save']})",
          f"Verba {dinheiro(verba)} | folga salarial {dinheiro(folga)}/semana (maior salário atual {dinheiro(maior)}) | vendendo {', '.join(p.name for p in reservas)}: até {dinheiro(com_vendas)}",
          "PROMESSAS de potencial alto: no fim desta lista.",
          "Valores em libras. O último número é o ganho estimado de saldo de xG por jogo contra o Big Six.", ""]

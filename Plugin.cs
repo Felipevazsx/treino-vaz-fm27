@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.23.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.24.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -290,17 +290,25 @@ public class Painel : MonoBehaviour
     }
 
     // ---------------- v1.19.0: onze no dia da partida, sem gravar ----------------
-    int diaTentado; float esperaOnzeAte;
+    int diaTentado, diaEspera; float esperaOnzeAte, esperaDiaAte;
     /// true = estou a escalar para a partida de hoje; o ciclo de treino espera (no máximo 2 minutos).
     bool OnzeDoDia(int hoje)
     {
         if (!Plugin.EscalarSozinho) return false;
         if (Time.unscaledTime < esperaOnzeAte) return Escalacao.ACalcular || onzeAPor;
         string dia = DateOnly.FromDayNumber(hoje).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
-        if (diaTentado == hoje || diaEscalado == dia || !Escalacao.HaJogo(dia) || Escalacao.ACalcular || Contratacoes.ARodar || Partida.Impede() != null) return false;
+        if (diaTentado == hoje || diaEscalado == dia || !Escalacao.HaJogo(dia)) return false;
+        // v1.24.0: em dia de jogo o treino espera pelo onze. Antes, com o jogo a processar, o treino passava à frente e o onze só vinha com a partida já aberta (21/11/2027).
+        if ((Partida.Impede() ?? (Escalacao.ACalcular || Contratacoes.ARodar ? "a ler o save" : null)) is string porque)
+        {
+            if (porque.Contains("partida")) return false;
+            if (diaEspera != hoje) { diaEspera = hoje; esperaDiaAte = Time.unscaledTime + 60f; }
+            proximaData = Time.unscaledTime + 0.5f;
+            return Time.unscaledTime < esperaDiaAte;
+        }
         diaTentado = hoje; esperaOnzeAte = Time.unscaledTime + 120f; onzeAPor = true;
         Plugin.Log.LogInfo($"[Treino] dia de jogo ({dia}): a escalar com os dados ao vivo");
-        Avisar("TREINO VAZ: hoje há jogo, a preparar a equipa", "Espera cerca de 1 minuto antes de continuar.", 60f);
+        Avisar("TREINO VAZ: hoje há jogo, a preparar a equipa", "Uns segundos e está pronta.", 12f);
         CalcularOnze(false);
         return true;
     }
@@ -736,7 +744,7 @@ public class Painel : MonoBehaviour
     void CalcularOnze(bool por)
     {
         porNoFim = por;
-        if (por) status = "Onze: a ler os jogadores (cerca de 40 segundos)...";
+        if (por) status = "Onze: a ler os jogadores (uns segundos se o save já foi lido)...";
         Escalacao.Calcular(erro =>
         {
             if (!porNoFim) { if (erro == null && Plugin.EscalarSozinho) PorSozinho(); else { onzeAPor = false; if (erro != null && Time.unscaledTime < esperaOnzeAte) Avisar("TREINO VAZ: não escalei a equipa", erro, 12f); } return; }
@@ -767,12 +775,12 @@ public class Painel : MonoBehaviour
     void PorSozinho(int vez = 0)
     {
         if (!Plugin.EscalarSozinho || Escalacao.Data == diaEscalado) { onzeAPor = false; return; }
-        if (ocupado || emCiclo) { if (vez < 90) Dados.Depois(2f, () => PorSozinho(vez + 1)); else onzeAPor = false; return; }
+        if (ocupado || emCiclo) { if (vez < 360) Dados.Depois(0.5f, () => PorSozinho(vez + 1)); else onzeAPor = false; return; }
         string impede = Partida.Impede();
         if (impede != null)
         {
             Plugin.Log.LogInfo("[Treino] onze sozinho: não mexi, " + impede);
-            if (vez < 10) Dados.Depois(3f, () => PorSozinho(vez + 1));      // o jogo pode estar só a processar
+            if (vez < 60) Dados.Depois(0.5f, () => PorSozinho(vez + 1));      // o jogo pode estar só a processar
             else onzeAPor = false;
             return;
         }
@@ -786,7 +794,13 @@ public class Painel : MonoBehaviour
         if (!Plugin.AnteciparOnze || t < proximoSave) return;
         proximoSave = t + 3f;
         long save = Escalacao.SaveMaisRecente();
-        if (saveVisto < 0) { saveVisto = save; try { Escalacao.Ler(); } catch { } return; }
+        if (saveVisto < 0)
+        {
+            saveVisto = save; try { Escalacao.Ler(); } catch { }
+            // v1.24.0: deixa o save já lido ao abrir o jogo; se já estiver, sai logo
+            if (save != 0) Contratacoes.Executar(Escalacao.Script, "escalacao-aquecer.txt", (_, e) => Plugin.Log.LogInfo("[Treino] save lido de antemão: " + (e ?? "pronto")));
+            return;
+        }
         if (save != 0 && save == saveVisto) DiretorSemanal(save);
         if (save == 0 || save == saveVisto || ocupado || Escalacao.ACalcular || Contratacoes.ARodar) return;
         if (System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - save < 4000) return;      // ainda pode estar a gravar
@@ -826,8 +840,8 @@ public class Painel : MonoBehaviour
                 Diretor.Ler();
                 if (!ocupado) MostrarDiretor();
                 Avisar("DIRETOR: análise da semana pronta", Diretor.Aviso, 15f);
-                // a lista de contratações também fica em dia, sem abrir nada
-                Contratacoes.Rodar((_, e2) => { if (e2 == null) Contratacoes.LerTopo(); Plugin.Log.LogInfo("[Treino] contratações em segundo plano: " + (e2 ?? "atualizadas")); });
+                // v1.24.0: o relatório já deixa a lista de contratações pronta, com a mesma leitura do save
+                Contratacoes.LerTopo();
             }
             if (erro == null && Plugin.ResponderPropostas) Vender();
             Plugin.Log.LogInfo("[Treino] diretor: " + (erro ?? $"relatório de {Diretor.Data} pronto, {Diretor.Linhas.Count} linhas"));
@@ -837,12 +851,13 @@ public class Painel : MonoBehaviour
     /// Se um ciclo de treino estiver a correr, espera que acabe (até 3 minutos) para não misturar as duas coisas.
     void PorOnze(int vez = 0)
     {
-        if (ocupado) { if (vez < 90) Dados.Depois(2f, () => PorOnze(vez + 1)); else status = "Onze calculado, mas o treino ainda está a correr. Clica outra vez no fim."; return; }
-        ocupado = true;
+        if (ocupado) { if (vez < 360) Dados.Depois(0.5f, () => PorOnze(vez + 1)); else status = "Onze calculado, mas o treino ainda está a correr. Clica outra vez no fim."; return; }
+        ocupado = true; float t0 = Time.unscaledTime;
         if (Escalacao.Lista.Count == 0) Escalacao.Ler();
         // v1.15.0: com o onze na tática, dá também as instruções ao adversário
         Escalacao.Aplicar(p => status = p, s =>
         {
+            Plugin.Log.LogInfo($"[Treino] TEMPO: pôr o onze e o banco {Time.unscaledTime - t0:0.0} s.");
             FimOnze(s);
             if (Plugin.InstruirRival && s.StartsWith("ONZE NA TÁTICA")) InstruirAdversario(false, s);
         });

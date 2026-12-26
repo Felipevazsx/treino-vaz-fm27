@@ -58,12 +58,12 @@ internal static class Contratacoes
         catch (Exception e) { pronto(new List<string>(), "Contratações: " + e.Message); return; }
         Marca(true);
         float limite = UnityEngine.Time.unscaledTime + 180f;
-        Dados.Depois(1f, Ver);
+        Dados.Depois(0.3f, Ver);
 
         void Ver()
         {
             bool acabou = p.HasExited;
-            if (!acabou && UnityEngine.Time.unscaledTime < limite) { Dados.Depois(0.5f, Ver); return; }
+            if (!acabou && UnityEngine.Time.unscaledTime < limite) { Dados.Depois(0.15f, Ver); return; }
             Marca(false);
             if (!acabou) { try { p.Kill(); } catch { } pronto(new List<string>(), "Contratações: o leitor passou de 3 minutos e foi parado."); return; }
             var linhas = new List<string>();

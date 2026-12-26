@@ -4,7 +4,7 @@ Regras do treinador: jogam sempre os melhores; pelo menos 3 jovens da casa (até
 quem já tem minutos no time principal (conhece a tática) leva vantagem. Sem rodízio por adversário fraco: só sai quem não está em condições.
 Nível do posto = o do contratar.py (habilidade atual + posição + atributos da função) menos os descontos de estado abaixo.
 Os descontos são estimativas minhas, não medidas no motor."""
-import sys, os, collections, itertools, datetime, warnings, json, shutil, subprocess, tempfile, time
+import sys, os, collections, itertools, datetime, warnings, json, pickle, shutil, subprocess, tempfile, time
 from types import SimpleNamespace
 from pathlib import Path
 warnings.simplefilter('ignore')
@@ -17,20 +17,51 @@ PARADO = {1: 5, 2: 14, 3: 21}      # dias sem jogar depois de uma lesão pequena
 MORAL = {'extremely_poor': 4, 'very_poor': 3, 'poor': 2}
 
 
-def _jogo(caminho, dia=None):
-    """Próximo jogo e lugares no banco. Corre num processo à parte (--jogo), ao mesmo tempo que os jogadores: o calendário demora tanto como eles."""
+def _jogo(caminho):
+    """Os jogos que faltam. Corre num processo à parte (--jogo), ao mesmo tempo que os jogadores: o calendário demora tanto como eles."""
     import desktop_save_compat; desktop_save_compat.install()
     import fmsave
     with fmsave.open(caminho) as s:
-        hoje = max(s.info.game_date, datetime.date.fromisoformat(dia)) if dia else s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
+        hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
         eq = clubes[s.managed_clubs()[0].club_uid].teams[0].team_id
         nomes = {t.team_id: c.short_name or c.name for c in clubes.values() for t in c.teams}
-        todos = [f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje]; f = min(todos, key=lambda f: f.date, default=None)
-        if f is None: return None
-        casa = f.home_team_id == eq
+        todos = [f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje]
+        dono = {t.team_id: c.uid for c in reversed(list(clubes.values())) for t in c.teams}
         eu = clubes[s.managed_clubs()[0].club_uid]
-        return dict(datas=sorted({f'{x.date:%Y-%m-%d}' for x in todos}), clube=[n for n in (eu.name, eu.short_name, eu.teams[0].name if hasattr(eu.teams[0], 'name') else None) if n], data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(f.away_team_id if casa else f.home_team_id),
-                    clube_adv=next((c.uid for c in clubes.values() for t in c.teams if t.team_id == (f.away_team_id if casa else f.home_team_id)), None))
+        def um(f):
+            casa = f.home_team_id == eq; adv = f.away_team_id if casa else f.home_team_id
+            return dict(data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(adv), clube_adv=dono.get(adv))
+        return dict(jogos=[um(f) for f in todos], clube=[n for n in (eu.name, eu.short_name, eu.teams[0].name if hasattr(eu.teams[0], 'name') else None) if n])
+
+
+def proximo(j, hoje, dia=None):
+    """O jogo que vem a seguir ao dia do save ou, se for depois, ao dia em que o jogo vai agora."""
+    hoje = max(hoje, dia) if dia else hoje; todos = [f for f in j['jogos'] if datetime.date.fromisoformat(f['data']) >= hoje]; f = min(todos, key=lambda f: f['data'], default=None)
+    return dict(f, datas=sorted({x['data'] for x in todos}), clube=j['clube']) if f else None
+
+
+CACHE = None      # escalacao-cache.pkl: o save já lido. Enquanto o save for o mesmo não se volta a ler (a leitura leva quase 1 minuto)
+
+
+def chave_cache(f):
+    """Muda se o save, este script ou o leitor mudarem."""
+    e = f.stat(); cod = [Path(__file__), Path(C.__file__), C.FONTE/'desktop_save_compat.py']
+    return ('v1', f.name, e.st_mtime_ns, e.st_size, tuple(x.stat().st_mtime_ns for x in cod if x.is_file()))
+
+
+def guardar(ch, d, j):
+    try:
+        t = CACHE.with_suffix('.tmp')
+        with open(t, 'wb') as f: pickle.dump(ch, f, 5); pickle.dump((d, j), f, 5)
+        os.replace(t, CACHE)
+    except Exception as e: print('cache:', e, file=sys.stderr)
+
+
+def guardado(ch):
+    try:
+        import desktop_save_compat; desktop_save_compat.install()
+        with open(CACHE, 'rb') as f: return pickle.load(f) if pickle.load(f) == ch else None
+    except Exception: return None
 
 
 def ler_vivo(f):
@@ -61,6 +92,18 @@ def ler(origem, vivo=None):
     origem = Path(origem)
     if origem.is_dir():
         origem = max((f for f in origem.glob('*.fm') if 'overwrite backup' not in f.name), key=lambda f: f.stat().st_mtime)
+    ch = chave_cache(origem); m = origem.stat().st_mtime_ns; lido = guardado(ch) if CACHE else None
+    if not lido:
+        m, d, j = _ler_save(origem); lido = d, j
+        if CACHE and origem.stat().st_mtime_ns == m: guardar(chave_cache(origem), d, j)
+    d, j = lido; g = proximo(j, d['hoje'], vivo[0] if vivo else None)
+    d.update(datas=g['datas'] if g else [], clube_nomes=g['clube'] if g else [], save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
+             adversario=(g['adversario'], g['casa']) if g else None, rivais=d.pop('por_clube').get(g['clube_adv'] if g else None, []))
+    aplicar_vivo(d, vivo)
+    return d
+
+
+def _ler_save(origem):
     # lê uma cópia: se o jogo gravar a meio, a leitura não falha nem mistura dois saves
     pasta = Path(tempfile.mkdtemp(prefix='treinovaz-'))
     try:
@@ -69,7 +112,7 @@ def ler(origem, vivo=None):
             if origem.stat().st_mtime_ns == m and time.time()-m/1e9 > 2: break
             time.sleep(3)
         else: raise RuntimeError('o jogo está sempre a gravar; tenta outra vez')
-        filho = subprocess.Popen([sys.executable, '-X', 'utf8', str(Path(__file__).resolve()), '--jogo', str(pasta/'save.fm')]+([vivo[0].isoformat()] if vivo else []),
+        filho = subprocess.Popen([sys.executable, '-X', 'utf8', str(Path(__file__).resolve()), '--jogo', str(pasta/'save.fm')],
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0))
         try:
             d = _jogadores(pasta/'save.fm'); out, err = filho.communicate(timeout=120)
@@ -78,10 +121,10 @@ def ler(origem, vivo=None):
         if filho.returncode: raise RuntimeError('calendário: '+err.decode('utf-8', 'replace').strip().splitlines()[-1])
         g = json.loads(out.decode('utf-8'))
     finally: shutil.rmtree(pasta, ignore_errors=True)
-    d.update(datas=g['datas'] if g else [], clube_nomes=g['clube'] if g else [], save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
-             adversario=(g['adversario'], g['casa']) if g else None, rivais=d.pop('por_clube').get(g['clube_adv'] if g else None, []))
-    aplicar_vivo(d, vivo)
-    return d
+    # só o que a conta usa: os rivais dos jogos que faltam e a amostra com que se mede cada posto (Posto só olha para 110 ou mais)
+    d['por_clube'] = {c: d['por_clube'].get(c, []) for c in {f['clube_adv'] for f in g['jogos']}}
+    d['todos'] = [p for p in d['todos'] if p.ability.current >= 110]
+    return m, d, g
 
 
 def _jogadores(caminho):
@@ -242,6 +285,7 @@ def instrucoes(d, r):
 
 
 def main(origem, saida):
+    global CACHE; CACHE = Path(saida).with_name('escalacao-cache.pkl')
     C.LUGARES = Path(saida).with_name('escalacao-lugares.txt')      # antes de escolher: posições sem bola lidas do jogo
     vivo = ler_vivo(Path(saida).with_name('escalacao-vivo.txt')); d = origem if isinstance(origem, dict) else ler(origem, vivo); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
     adv = f"{d['adversario'][0] or '?'} ({'casa' if d['adversario'][1] else 'fora'}, {d['jogo'].date:%d/%m})" if d['jogo'] else 'sem jogo marcado'
@@ -275,7 +319,9 @@ def main(origem, saida):
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == '--jogo': sys.stdout.buffer.write(json.dumps(_jogo(*sys.argv[2:4])).encode()); sys.exit()
+    if sys.argv[1] == '--jogo': sys.stdout.buffer.write(json.dumps(_jogo(sys.argv[2])).encode()); sys.exit()
+    if Path(sys.argv[2]).name == 'escalacao-aquecer.txt':      # só deixa o save lido, não mexe na sugestão
+        CACHE = Path(sys.argv[2]).with_name('escalacao-cache.pkl'); ler(sys.argv[1]); sys.exit()
     try: print('\n'.join(main(sys.argv[1], sys.argv[2])[3]))
     except Exception as erro:
         Path(sys.argv[2]).write_text(f'ERRO na escalação: {erro}\n', encoding='utf-8'); raise

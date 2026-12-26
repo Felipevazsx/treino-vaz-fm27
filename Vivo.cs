@@ -91,7 +91,7 @@ internal static class Vivo
                             catch (Exception ex) { Plugin.Log.LogWarning("[Treino] ao vivo: " + ex.Message); fim(false); }
                             return;
                         }
-                        var parte = q.Skip(i).Take(12).ToList();
+                        var parte = q.Skip(i).Take(40).ToList();
                         Campos(parte, uteis, r =>
                         {
                             for (int k = 0; k < parte.Count; k++)
@@ -104,7 +104,7 @@ internal static class Vivo
                                 if (ent != null && ent != "-1") Plugin.Log.LogInfo($"[Treino] ao vivo: ficha {parte[k].Id} com entrave {ent}{(sinais.Length > 300 ? sinais.Substring(0, 300) : sinais)}");
                                 linhas.Add(string.Join("\t", parte[k].Id, Num(C("Condition")), Num(C("Sharpness")), Simnao(C("IsInjured")), s1 == "1" || s2 == "1" ? "1" : s1 == "?" ? s2 : s1));
                             }
-                            Um(i + 12);
+                            Um(i + 40);
                         });
                     }
                 }

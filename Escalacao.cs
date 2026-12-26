@@ -42,17 +42,20 @@ internal static class Escalacao
     public static void Calcular(Action<string> fim)
     {
         if (ACalcular || Contratacoes.ARodar) { fim("Onze: já estou a ler o save."); return; }
-        ACalcular = true;
+        ACalcular = true; float t0 = UnityEngine.Time.unscaledTime, t1 = 0, t2 = 0;
         GravarLugares((ok, _) =>
         {
             if (!ok || Contratacoes.ARodar) { ACalcular = false; fim("Onze: não consegui ler a tática do jogo. Abre a tática e clica outra vez."); return; }
             // v1.19.0: antes da conta, o estado de hoje lido do jogo. Sem ele, a conta usa só o save (e a trava da data decide).
+            t1 = UnityEngine.Time.unscaledTime;
             Vivo.Gravar(vivo =>
             {
+            t2 = UnityEngine.Time.unscaledTime;
             if (Contratacoes.ARodar) { ACalcular = false; fim("Onze: já estou a ler o save, clica outra vez daqui a pouco."); return; }
             Contratacoes.Executar(Script, "escalacao.txt", (linhas, erro) =>
             {
                 ACalcular = false;
+                Plugin.Log.LogInfo($"[Treino] TEMPO: onze, tática {t1 - t0:0.0} s, estado de hoje {t2 - t1:0.0} s, conta {UnityEngine.Time.unscaledTime - t2:0.0} s.");
                 if (erro == null) try { Ler(); } catch (Exception e) { erro = "Onze: " + e.Message; }
                 Plugin.Log.LogInfo("[Treino] onze: " + (erro ?? $"{Lista.Count} jogadores para {Jogo}"));
                 fim(erro);
@@ -100,6 +103,8 @@ internal static class Escalacao
     const uint CampoIdPessoa = 1685218662u;
     const int PorJogador = 2;
 
+    const float Espaco = 0.12f;      // entre duas trocas seguidas: se chegarem no mesmo instante o jogo pode aceitar só a primeira
+    static int feitasNoBanco;
     static int enviadas, pedidos;   // confirmadas no lugar certo; todas as que saíram (para o DESFAZER)
     static Dictionary<int, long> original;
     public static bool PodeDesfazer => pedidos > 0;
@@ -162,9 +167,31 @@ internal static class Escalacao
                         if (errado.Count > 0) { fim("Onze: a tática do jogo não é a do save (" + string.Join(", ", errado.Select(i => onze[i].Lugar)) + "). Grava e clica outra vez. Não mexi na equipa."); return; }
                         var falta = onze.Where(x => !pessoas.ContainsKey(x.Id)).ToList();
                         if (falta.Count > 0) { fim("Onze: não encontrei no jogo " + string.Join(", ", falta.Select(x => x.Nome)) + ". Não mexi na equipa."); return; }
-                        original = Enumerable.Range(0, 11).ToDictionary(i => i, i => agora[i]); enviadas = pedidos = 0;
-                        Lugar_(0);
+                        original = Enumerable.Range(0, 11).ToDictionary(i => i, i => agora[i]); enviadas = pedidos = feitasNoBanco = 0;
+                        Rajada(0);
 
+                        // v1.24.0: manda todas as trocas seguidas e só depois confere. O que não ficar é acertado uma a uma por Lugar_, como antes.
+                        void Rajada(int k)
+                        {
+                            while (k < 11 && agora[k] == onze[k].Id) k++;
+                            if (k == 11) { Conferir(0); return; }
+                            passo($"Onze: a pôr {onze[k].Nome} ({k + 1} de 11)...");
+                            int onde = agora.Where(x => x.Value == onze[k].Id).Select(x => x.Key).DefaultIfEmpty(-1).First();
+                            try { pedidos++; Por(tatica, k, pessoas[onze[k].Id], onze[k].Id, onde); }
+                            catch (Exception ex) { Plugin.Log.LogError("[Treino] onze: " + ex); fim("Onze: o jogo recusou o pedido. " + Feitas()); return; }
+                            if (onde >= 0) agora[onde] = agora[k];
+                            agora[k] = onze[k].Id;
+                            Depois(Espaco, () => Rajada(k + 1));
+                        }
+                        void Conferir(int vez) => Depois(0.2f, () => Tatica.Selecao(eq, 11, (_, s2) =>
+                        {
+                            var novo = s2.ToDictionary(x => x.Indice, x => x.Id);
+                            int certos = Enumerable.Range(0, 11).Count(i => novo.TryGetValue(i, out var q) && q == onze[i].Id);
+                            if (certos < 11 && vez < 2) { Conferir(vez + 1); return; }
+                            if (!Enumerable.Range(0, 11).All(novo.ContainsKey)) { fim("Onze: não consegui reler a tática. " + Feitas()); return; }
+                            Plugin.Log.LogInfo($"[Treino] onze seguido: {pedidos} trocas, {certos} de 11 lugares certos");
+                            agora = novo; enviadas = pedidos; Lugar_(0);
+                        }));
                         void Lugar_(int k)
                         {
                             while (k < 11 && agora[k] == onze[k].Id) k++;
@@ -188,7 +215,28 @@ internal static class Escalacao
                             {
                                 if (b == null) { fim(onzeOk + ". Não consegui ler o banco, por isso não lhe mexi: confere-o tu."); return; }
                                 int lugares = Math.Min(alvo.Count, b.Keys.Count(x => x > 10));
-                                Suplente(0, b);
+                                // v1.24.0: também o banco vai todo seguido; Suplente confere e acerta o que faltar
+                                var quer = alvo.Take(lugares).ToList(); var ids = quer.Select(x => x.Id).ToHashSet();
+                                var entram = quer.Where(x => !b.ContainsValue(x.Id)).ToList(); var saem = b.Where(x => x.Key > 10 && !ids.Contains(x.Value)).OrderBy(x => x.Key).Select(x => x.Key).ToList();
+                                int nb = Math.Min(entram.Count, saem.Count);
+                                if (nb == 0) { Suplente(0, b); return; }
+                                BancoSeguido(0);
+                                void BancoSeguido(int i)
+                                {
+                                    if (i == nb) { Depois(0.2f, () => Reler(0)); return; }
+                                    passo($"Banco: a pôr {entram[i].Nome}...");
+                                    try { pedidos++; Por(tatica, saem[i], pessoas[entram[i].Id], entram[i].Id, -1); }
+                                    catch (Exception ex) { Plugin.Log.LogError("[Treino] banco: " + ex); fim(onzeOk + ". O jogo recusou uma troca no banco: confere-o."); return; }
+                                    Depois(Espaco, () => BancoSeguido(i + 1));
+                                }
+                                void Reler(int vez) => Tatica.Banco(tatica, titulares, quantos, n =>
+                                {
+                                    int certos = n == null ? 0 : quer.Count(x => n.ContainsValue(x.Id));
+                                    if (certos < lugares && vez < 2) { Depois(0.25f, () => Reler(vez + 1)); return; }
+                                    if (n == null) { fim(onzeOk + ". Não consegui reler o banco: confere o onze e o banco, ou carrega em DESFAZER ONZE."); return; }
+                                    Plugin.Log.LogInfo($"[Treino] banco seguido: {nb} trocas, {certos} de {lugares} certos");
+                                    feitasNoBanco = nb; enviadas = pedidos; Suplente(0, n);
+                                });
 
                                 void Suplente(int i, Dictionary<int, long> tem)
                                 {
@@ -196,7 +244,7 @@ internal static class Escalacao
                                     // quem já está no banco fica onde está; só entram os que faltam, no lugar de quem sobra
                                     var falta = alvo.Take(lugares).FirstOrDefault(x => !tem.ContainsValue(x.Id));
                                     var sai = tem.Where(x => x.Key > 10 && !querem.Contains(x.Value)).OrderBy(x => x.Key).Select(x => x.Key).DefaultIfEmpty(-1).First();
-                                    if (falta == null || sai < 0) { fim($"{onzeOk}. BANCO: {i} mudanças, {lugares} lugares confirmados."); return; }
+                                    if (falta == null || sai < 0) { fim($"{onzeOk}. BANCO: {i + feitasNoBanco} mudanças, {lugares} lugares confirmados."); return; }
                                     if (i >= 15) { fim(onzeOk + ". O banco não ficou como queria: confere-o."); return; }
                                     passo($"Banco: a pôr {falta.Nome}...");
                                     try { pedidos++; Por(tatica, sai, pessoas[falta.Id], falta.Id, -1); }
