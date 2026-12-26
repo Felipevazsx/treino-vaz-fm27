@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.30.0 (26/12/2026)
+
+**Avisar antes do prazo quem está por inscrever.** Dois reforços ficaram um mês sem poder jogar porque ninguém reparou que não estavam inscritos. Uma vez por dia de jogo o plugin lê as folhas de inscrição e avisa quem falta, quantos dias restam, que limites estão cheios e quem pode ceder o lugar (guarda-redes por guarda-redes, o de menor nível). Repete o aviso todos os dias nos últimos três. Só lê: a inscrição continua a ser feita pelo treinador.
+
 ## 1.29.2 (26/12/2026)
 
 **Não escalar quem não está inscrito na competição.** O jogo deixa pôr na tática um jogador por inscrever, mas não o deixa jogar: um guarda-redes contratado em janeiro foi escalado e ficou com 0 minutos. O plugin passa a ler esse aviso, deixa-o fora do onze e do banco e diz no painel quem falta inscrever.

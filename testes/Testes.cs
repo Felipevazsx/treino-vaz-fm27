@@ -158,6 +158,23 @@ namespace TreinoVaz
             Ver(AusenciaRegra.NaSelecao("4", new[] { Sn(32, "Inelegível por ter idade superior") }) == "0" && AusenciaRegra.NaSelecao(null, new (long?, string)[0]) == "0", "a idade nas equipas jovens não tira ninguém do onze");
             // v1.29.2: códigos vistos a 29/01/2028
             Ver(AusenciaRegra.PorInscrever(new long?[] { null, 0, 19 }) && !AusenciaRegra.PorInscrever(new long?[] { 32, 1, 5 }) && !AusenciaRegra.PorInscrever(new long?[0]), "quem não está inscrito não joga; idade, suspensão e seleção são outros avisos");
+            // v1.30.0: inscrições (folha real da liga a 03/02/2028: 25/25, prazo 02/02, reabre 01/07)
+            DateOnly Di(int m, int d) => new(2028, m, d);
+            var va = InscricaoRegra.LerValores(new[] { "1\tGuarda A\t1\t140.5\t0", "2\tGuarda B\t1\t136\t1710", "3\tGuarda C\t1\t110\t0", "4\tMédio D\t0\t112\t113", "5\tAvançado E\t0\t125\t0", "6\tAvançado F\t0\t124\t900", "estragada" });
+            InscricaoRegra.Folha Fo(int max, DateOnly? prazo, params long[] q) => new("Liga", true, prazo, Di(7, 1), max, q.ToList(), new() { ("Extracomunitários", "3/3 Máx."), ("Campo", "22/23 Máx.") });
+            var falta = new List<(long, string)> { (1, "Guarda A"), (5, "Avançado E") };
+            var tr = InscricaoRegra.Trocas(new long[] { 1, 5 }, Fo(4, Di(2, 2), 2, 3, 4, 6), va);
+            Ver(va.Count == 6 && tr[1].Id == 3 && tr[5].Id == 4, "guarda-redes sai por guarda-redes, campo por campo, o de menor nível");
+            Ver(InscricaoRegra.Trocas(new long[] { 5 }, Fo(1, Di(2, 2), 6), va).Count == 0, "não sugere trocar por quem é quase igual");
+            Ver(InscricaoRegra.Trocas(new long[] { 5 }, Fo(5, Di(2, 2), 2, 3, 4, 6), va).Count == 0, "com lugar livre ninguém sai");
+            string tx = InscricaoRegra.Texto(Fo(4, Di(2, 2), 2, 3, 4, 6), falta, va, Di(2, 2));
+            Ver(tx.Contains("ACABA HOJE") && tx.Contains("4/4") && tx.Contains("Guarda A pode entrar por Guarda C") && tx.Contains("Extracomunitários") && !tx.Contains("Campo"), "texto do último dia: " + tx);
+            tx = InscricaoRegra.Texto(Fo(4, Di(2, 2), 2, 3, 4, 6), falta, va, Di(2, 3));
+            Ver(tx.Contains("já fechou") && tx.Contains("01/07/2028") && !tx.Contains("pode entrar"), "o jogo diz aberta, mas o prazo passou: " + tx);
+            Ver(InscricaoRegra.Texto(Fo(4, Di(2, 2), 1, 5), falta, va, Di(2, 2)) == "", "todos inscritos, sem aviso");
+            Ver(InscricaoRegra.Avisar("a", "", Di(1, 5), null, Di(2, 2)) && !InscricaoRegra.Avisar("a", "a", Di(1, 6), Di(1, 5), Di(2, 2)) && InscricaoRegra.Avisar("a", "a", Di(1, 12), Di(1, 5), Di(2, 2)), "avisa quando aparece e volta a avisar ao fim de 7 dias");
+            Ver(InscricaoRegra.Avisar("a", "a", Di(1, 30), Di(1, 29), Di(2, 2)) && !InscricaoRegra.Avisar("a", "a", Di(1, 30), Di(1, 30), Di(2, 2)) && InscricaoRegra.Avisar("ab", "a", Di(1, 30), Di(1, 30), Di(2, 2)), "nos últimos três dias avisa uma vez por dia");
+            Ver(!InscricaoRegra.Avisar("a", "a", Di(2, 20), Di(2, 3), null) && !InscricaoRegra.Avisar("", "a", Di(1, 5), null, Di(2, 2)), "com o prazo fechado não repete; sem ninguém não avisa");
             // v1.29.0: plano de evolução
             string pe = Path.Combine(Plugin.Pasta, "evolucao-prioridade.txt");
             PlanoEvolucao.Ler(pe); PlanoEvolucao.Elenco(new long[] { 1, 2, 3 });

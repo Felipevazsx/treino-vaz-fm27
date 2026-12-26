@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.29.2")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.30.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -131,6 +131,7 @@ public class Painel : MonoBehaviour
             else if (cmd.StartsWith("explorar")) Vivo.Explorar(x => Plugin.Log.LogInfo("[Treino] " + x));
             else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
                     else if (cmd.StartsWith("compras")) VerCompras();        // só lê as folhas, não envia nada
+                    else if (cmd.StartsWith("inscri")) Semana.LerHoje(d => { if (d.HasValue) Inscricao.Ver(d.Value, true, (s, leu) => Plugin.Log.LogInfo("[Treino] inscrições: " + (leu ? s : "o jogo não respondeu"))); });
                     else if (cmd.StartsWith("diretor")) RodarDiretor();
                     else if (cmd.StartsWith("evolucao")) { aberto = true; VerEvolucao(); }
                     else if (cmd.StartsWith("escal")) Escalar();
@@ -279,6 +280,7 @@ public class Painel : MonoBehaviour
             if (pronta) { Memoria.Hoje = hoje; semCarreira = 0; }
             else if (chave != null) proximaData = Time.unscaledTime + 1f;      // falta só a segunda leitura
             else if (++semCarreira == 24) { Plugin.Log.LogWarning("[Treino] não consegui identificar a carreira (clube e treinador): treino parado"); Avisar("TREINO VAZ: não sei que carreira é esta", "O treino automático fica parado até o jogo dizer o clube e o treinador.", 15f); }
+            VerInscricoes(d.Value);
             if (!Plugin.Cfg.Automatico) return;
             if (OnzeDoDia(hoje)) return;                   // primeiro o onze; o ciclo de treino vem a seguir
             if (!pronta) return;
@@ -311,6 +313,30 @@ public class Painel : MonoBehaviour
                 });
             });
         });
+    }
+
+    // ---------------- v1.30.0: jogadores por inscrever ----------------
+    int diaInscricao, tentativasInscricao; bool lendoInscricao; float proximaInscricao;
+    /// Uma leitura por dia de jogo, fora das partidas. Não faz esperar o onze nem o treino.
+    void VerInscricoes(DateOnly hoje)
+    {
+        if (hoje.DayNumber == diaInscricao || lendoInscricao || Time.unscaledTime < proximaInscricao || Partida.Impede() != null) return;
+        lendoInscricao = true; proximaInscricao = Time.unscaledTime + 10f;
+        Dados.Depois(30f, () => lendoInscricao = false);      // se a leitura se perder, volto a tentar
+        Inscricao.Ver(hoje, false, (s, leu) =>
+        {
+            lendoInscricao = false;
+            if (!leu && ++tentativasInscricao < 5) return;
+            tentativasInscricao = 0; diaInscricao = hoje.DayNumber;
+            if (!leu) { Plugin.Log.LogInfo("[Treino] inscrições: o jogo não respondeu hoje"); return; }
+            if (s.Length == 0) return;
+            Plugin.Log.LogInfo("[Treino] inscrições, aviso: " + s); AvisarDepois("TREINO VAZ: jogador por inscrever", s, 20f);
+        });
+    }
+    /// Espera que o aviso que está no ecrã acabe, para não o tapar.
+    void AvisarDepois(string titulo, string texto, float segundos, int vez = 0)
+    {
+        if (Time.unscaledTime < avisoAte && vez < 60) Dados.Depois(1f, () => AvisarDepois(titulo, texto, segundos, vez + 1)); else Avisar(titulo, texto, segundos);
     }
 
     // ---------------- v1.19.0: onze no dia da partida, sem gravar ----------------

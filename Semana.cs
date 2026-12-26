@@ -91,6 +91,12 @@ internal static class Semana
         });
     }
 
+    /// v1.30.0: uma data solta do jogo; null se vier vazia (o jogo usa 1900 para "nenhuma").
+    internal static DateOnly? Data(TypedValue v)
+    {
+        try { return DeTexto(Texto(v) ?? v?.ToString()) is DateOnly d && d.Year > 1900 ? d : null; } catch { return null; }
+    }
+
     static DateOnly SegundaDe(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
     static DateOnly? DeTexto(string t)
     {

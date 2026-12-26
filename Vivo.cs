@@ -49,6 +49,26 @@ internal static class Vivo
         LerTodos(cam, v => pronto(quem.Select((_, i) => campos.ToDictionary(c => c, c => Pegar(v, $"{e}.S{i}.person.{c}"))).ToList()));
     }
 
+    /// v1.30.0: jogadores da equipa principal que o jogo marca como "Não Inscrito". leu = false se não respondeu.
+    public static void PorInscrever(Action<bool, List<(long Id, string Nome)>> pronto) => Leitor.Equipes(l =>
+    {
+        var nada = new List<(long, string)>(); var eq = l.FirstOrDefault(x => x.Principal);
+        if (eq == null) { pronto(false, nada); return; }
+        string e = NovoEscopo(), cam = e + ".team.PlayersAvailableForTraining"; Segurar(e + ".team", eq.Ref);
+        LerTodos(new[] { cam }, v =>
+        {
+            var q = Linhas(Pegar(v, cam)).Select(p => (Equipa: eq.Ref, Pessoa: p, Id: RefCampo(p, CampoIdPessoa) ?? 0)).Where(x => x.Id > 0).ToList();
+            if (q.Count < 11) { pronto(false, nada); return; }
+            Campos(q, new[] { Sinais, "Name" }, r =>
+            {
+                // sem nenhum nome lido, o jogo está ocupado: não é o mesmo que "ninguém por inscrever"
+                if (r.Count(x => !string.IsNullOrEmpty(Texto(x["Name"]))) < q.Count * 9 / 10) { pronto(false, nada); return; }
+                pronto(true, q.Select((x, i) => (x.Id, Nome: LimparNome(Texto(r[i]["Name"]) ?? "?"), Falta: AusenciaRegra.PorInscrever(Linhas(r[i][Sinais]).Select(y => Numero(Campo(y, AusenciaRegra.Codigo))))))
+                    .Where(x => x.Falta).Select(x => (x.Id, x.Nome)).ToList());
+            });
+        });
+    });
+
     static string Num(TypedValue v) => Numero(v)?.ToString(CultureInfo.InvariantCulture) ?? "?";
     static string Simnao(TypedValue v) => v == null || v.IsNull ? "?" : Texto(v) is "True" ? "1" : Texto(v) is "False" ? "0" : Numero(v) is long n ? (n > 0 ? "1" : "0") : "?";
 

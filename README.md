@@ -12,6 +12,7 @@ Plugin para o Football Manager 27 que trata, em segundo plano, de parte do traba
 | Conversas | Elogia ou critica o treino conforme as notas |
 | Onze | No dia do jogo escolhe onze e banco com a condição e as lesões do momento: os melhores contra os fortes, minutos para quem precisa de crescer contra os outros |
 | Evolução | Mostra quanto falta a cada jogador para o potencial, os minutos de que precisa e o que fazer com ele |
+| Inscrições | Avisa antes do fim do prazo quem está por inscrever e quem pode ceder o lugar |
 | Adversário | Dá instruções de pressão, marcação e desarme aos jogadores rivais |
 | Diretor | Faz um relatório semanal: quem vender, emprestar, renovar ou contratar |
 | Propostas | Responde às propostas por jogadores do clube, com um mínimo por jogador |
