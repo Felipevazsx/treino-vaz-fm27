@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.19.0 (26/12/2026)
+
+**Escalar no dia do jogo sem gravar.** O onze usa o estado de hoje lido do jogo. A gravação automática foi retirada: o plugin nunca grava a carreira.
+
 ## 1.18.0 (26/12/2026)
 
 **Leitura do estado dos jogadores ao vivo.** Condição, ritmo, lesões e suspensões passam a poder vir do jogo aberto, e não do último save.

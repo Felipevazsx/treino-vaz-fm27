@@ -17,12 +17,12 @@ PARADO = {1: 5, 2: 14, 3: 21}      # dias sem jogar depois de uma lesão pequena
 MORAL = {'extremely_poor': 4, 'very_poor': 3, 'poor': 2}
 
 
-def _jogo(caminho):
+def _jogo(caminho, dia=None):
     """Próximo jogo e lugares no banco. Corre num processo à parte (--jogo), ao mesmo tempo que os jogadores: o calendário demora tanto como eles."""
     import desktop_save_compat; desktop_save_compat.install()
     import fmsave
     with fmsave.open(caminho) as s:
-        hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
+        hoje = max(s.info.game_date, datetime.date.fromisoformat(dia)) if dia else s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
         eq = clubes[s.managed_clubs()[0].club_uid].teams[0].team_id
         nomes = {t.team_id: c.short_name or c.name for c in clubes.values() for t in c.teams}
         todos = [f for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id) and not f.played and f.date >= hoje]; f = min(todos, key=lambda f: f.date, default=None)
@@ -33,7 +33,31 @@ def _jogo(caminho):
                     clube_adv=next((c.uid for c in clubes.values() for t in c.teams if t.team_id == (f.away_team_id if casa else f.home_team_id)), None))
 
 
-def ler(origem):
+def ler_vivo(f):
+    """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso)}); None = o jogo não respondeu."""
+    try: l = Path(f).read_text(encoding='utf-8').splitlines()
+    except OSError: return None
+    n = lambda x: None if x == '?' else int(x)
+    return datetime.datetime.strptime(l[0].strip(), '%d/%m/%Y').date(), {int(c[0]): tuple(map(n, c[1:5])) for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
+
+
+def aplicar_vivo(d, vivo):
+    """Troca o estado do save pelo de hoje. O nível, as posições e os minutos continuam a ser os do save."""
+    d['save_de'] = d['hoje']
+    if not vivo or vivo[0] < d['hoje']: return
+    dias = (vivo[0]-d['hoje']).days; d['hoje'] = vivo[0]; d['vivo'] = {}
+    for p in d['meus']:
+        v = vivo[1].get(d['ficha'].get(p.uid))
+        d['vivo'][p.uid] = v
+        if not v: continue
+        if v[0] is not None: object.__setattr__(p, 'raw_condition', v[0]*100)
+        if v[1] is not None: object.__setattr__(p, 'raw_match_sharpness', v[1]*100)
+        if v[2] == 1: d['lesao'].setdefault(p.uid, 'lido agora no jogo')
+        elif v[2] == 0: d['lesao'].pop(p.uid, None)
+    d['recente'] = {u: (n+dias, g) for u, (n, g) in d['recente'].items() if n+dias <= 30}
+
+
+def ler(origem, vivo=None):
     origem = Path(origem)
     if origem.is_dir():
         origem = max((f for f in origem.glob('*.fm') if 'overwrite backup' not in f.name), key=lambda f: f.stat().st_mtime)
@@ -45,7 +69,7 @@ def ler(origem):
             if origem.stat().st_mtime_ns == m and time.time()-m/1e9 > 2: break
             time.sleep(3)
         else: raise RuntimeError('o jogo está sempre a gravar; tenta outra vez')
-        filho = subprocess.Popen([sys.executable, '-X', 'utf8', str(Path(__file__).resolve()), '--jogo', str(pasta/'save.fm')],
+        filho = subprocess.Popen([sys.executable, '-X', 'utf8', str(Path(__file__).resolve()), '--jogo', str(pasta/'save.fm')]+([vivo[0].isoformat()] if vivo else []),
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0))
         try:
             d = _jogadores(pasta/'save.fm'); out, err = filho.communicate(timeout=120)
@@ -56,6 +80,7 @@ def ler(origem):
     finally: shutil.rmtree(pasta, ignore_errors=True)
     d.update(datas=g['datas'] if g else [], clube_nomes=g['clube'] if g else [], save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
              adversario=(g['adversario'], g['casa']) if g else None, rivais=d.pop('por_clube').get(g['clube_adv'] if g else None, []))
+    aplicar_vivo(d, vivo)
     return d
 
 
@@ -124,10 +149,13 @@ def estado(p, d):
 
 def fora(p, d):
     """Motivo para não poder começar, ou None."""
+    v = d.get('vivo', {}).get(p.uid, ()) if 'vivo' in d else ()
+    if v is None: return 'não está disponível no jogo'
     if p.uid in d['lesao']: return 'lesionado ('+d['lesao'][p.uid]+')'
     les = d.get('recente', {}).get(p.uid)
     if les and les[0] < PARADO.get(les[1], 0): return f'lesionado há {les[0]} dias'
-    for s in p.suspensions or ():
+    if v and v[3] == 1: return 'suspenso'
+    for s in () if v and v[3] == 0 else p.suspensions or ():
         comp = getattr(s, 'competition_id', None)
         if comp is None or d['jogo'] is None or comp == d['jogo'].competition_id: return 'suspenso'
     if p.raw_condition < COND_MIN*100: return f'cansado (condição {p.raw_condition/100:.0f}%)'
@@ -215,11 +243,11 @@ def instrucoes(d, r):
 
 def main(origem, saida):
     C.LUGARES = Path(saida).with_name('escalacao-lugares.txt')      # antes de escolher: posições sem bola lidas do jogo
-    d = origem if isinstance(origem, dict) else ler(origem); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
+    vivo = ler_vivo(Path(saida).with_name('escalacao-vivo.txt')); d = origem if isinstance(origem, dict) else ler(origem, vivo); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
     adv = f"{d['adversario'][0] or '?'} ({'casa' if d['adversario'][1] else 'fora'}, {d['jogo'].date:%d/%m})" if d['jogo'] else 'sem jogo marcado'
     n = sum(r['jovem'](E[j]) for j in r['onze'])
-    S = [f"ONZE para {adv} - {d['tatica'].name} - save de {d['hoje']:%d/%m/%Y}", f"Jovens da casa no onze: {n}" + (f" (custam {r['livre_v']-r['total']:.0f} pontos de nível no total)" if r['total'] < r['livre_v']-.5 else ' (já entram pelo nível)'), '']
-    T = [f"{adv}\t{d['hoje']:%d/%m/%Y}\t{n}\t{d.get('mtime', 0)}"]
+    S = [f"ONZE para {adv} - {d['tatica'].name} - {d['hoje']:%d/%m/%Y}, save de {d.get('save_de', d['hoje']):%d/%m/%Y}", f"Jovens da casa no onze: {n}" + (f" (custam {r['livre_v']-r['total']:.0f} pontos de nível no total)" if r['total'] < r['livre_v']-.5 else ' (já entram pelo nível)'), '']
+    T = [f"{adv}\t{d['hoje']:%d/%m/%Y}\t{n}\t{d.get('mtime', 0)}\t{d.get('save_de', d['hoje']):%d/%m/%Y}"]
     def linha(tipo, i, j, onde):
         p = E[j]; m = d['minutos'].get(p.uid, (0, 0))[0]; av = list(r['desc'][p.uid][1])
         if r['jovem'](p): av.insert(0, f'JOVEM, potencial {p.ability.potential}')
@@ -240,15 +268,14 @@ def main(origem, saida):
     if len(at) == 11 and all(x.player_uid in pos for x in at): S.append(f"  soma {sum(val[x.slot][pos[x.player_uid]] for x in at):.0f}; sugerido {r['total']:.0f}; sem a regra dos jovens {r['livre_v']:.0f}")
     saida = Path(saida)
     A = [T[0]]+['\t'.join(map(str, x)) for x in instrucoes(d, r)]
-    # dias de jogo marcados: o plugin grava sozinho nesses dias
-    J = ['\t'.join(d.get('clube_nomes') or [])]+['/'.join(reversed(x.split('-'))) for x in d.get('datas') or []]
-    for f, l in ((saida.with_name('escalacao-jogos.txt'), J), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
+    J = ['/'.join(reversed(x.split('-'))) for x in d.get('datas') or []]      # dias de jogo: o plugin escala sozinho nesses dias
+    for f, l in ((saida.with_name('escalacao-datas.txt'), J), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
         t = f.with_suffix('.tmp'); t.write_text('\n'.join(l)+'\n', encoding='utf-8'); os.replace(t, f)
     return d, r, B, S
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == '--jogo': sys.stdout.buffer.write(json.dumps(_jogo(sys.argv[2])).encode()); sys.exit()
+    if sys.argv[1] == '--jogo': sys.stdout.buffer.write(json.dumps(_jogo(*sys.argv[2:4])).encode()); sys.exit()
     try: print('\n'.join(main(sys.argv[1], sys.argv[2])[3]))
     except Exception as erro:
         Path(sys.argv[2]).write_text(f'ERRO na escalação: {erro}\n', encoding='utf-8'); raise

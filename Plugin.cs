@@ -29,14 +29,14 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.18.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.19.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
     internal static Config Cfg = new();
     internal static string Pasta;
 
-    internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true, GravarSozinho = true;
+    internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true;
     internal static int DiasDiretor = 7;
     public override void Load()
     {
@@ -48,8 +48,7 @@ public class Plugin : BasePlugin
         Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
         InstruirRival = Config.Bind("Escalacao", "InstrucoesAoAdversario", true, "v1.15.0: depois de pôr o onze, dá também as instruções ao adversário (só preenche as caixas vazias).").Value;
         AnteciparOnze = Config.Bind("Escalacao", "AnteciparOnze", true, "v1.14.0: calcula o onze em segundo plano sempre que o jogo grava, para o botão ser quase imediato.").Value;
-        EscalarSozinho = Config.Bind("Escalacao", "EscalarSozinho", true, "v1.17.0: quando o jogo grava, põe sozinho o onze, o banco e as instruções ao adversário (uma vez por dia de jogo; nunca durante uma partida).").Value;
-        GravarSozinho = Config.Bind("Gravar", "GravarSozinho", true, "v1.18.0: grava por cima do save aberto no dia da partida e uma vez por semana, para ler dados frescos.").Value;
+        EscalarSozinho = Config.Bind("Escalacao", "EscalarSozinho", true, "v1.17.0: no dia da partida (dados ao vivo) e quando o jogo grava, põe sozinho o onze, o banco e as instruções ao adversário (uma vez por dia de jogo; nunca durante uma partida).").Value;
         DiasDiretor = Config.Bind("Diretor", "IntervaloDias", 7, "v1.16.0: dias de jogo entre relatórios do diretor (corre em segundo plano quando gravas; 0 = desligado).").Value;
         Diretor.Script = Config.Bind("Diretor", "Script", Diretor.Script, "v1.16.0: script que lê o save e escreve o relatório do diretor e da equipa técnica.").Value;
         Escalacao.Script = Config.Bind("Escalacao", "Script", Escalacao.Script, "v1.12.0: script que lê o último save e sugere o onze e o banco.").Value;
@@ -128,7 +127,7 @@ public class Painel : MonoBehaviour
                         Contratacoes.LerTopo();
                         if (int.TryParse(cmd.Substring(5).Trim(), out int nf) && nf >= 1 && nf <= Contratacoes.Topo.Count) AbrirFicha(Contratacoes.Topo[nf - 1]);
                     }
-                    else if (cmd.StartsWith("gravar")) { string im = Gravador.Impede(); if (im != null) Plugin.Log.LogInfo("[Treino] gravar: não, " + im); else GravarAgora(0, "pedido"); }
+                    else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
                     else if (cmd.StartsWith("diretor")) RodarDiretor();
                     else if (cmd.StartsWith("escal")) Escalar();
                     else if (cmd.StartsWith("ponze")) PorOnze();        // põe o último onze calculado, sem reler o save
@@ -241,7 +240,6 @@ public class Painel : MonoBehaviour
         if (!Plugin.Cfg.Automatico || ocupado || emCiclo || lendoData) return;
         float t = Time.unscaledTime;
         if (t < proximaData) return;
-        if (Gravador.AGravar) return;
         proximaData = t + 5f;
         if (ultimoCiclo < 0)
         {
@@ -254,7 +252,7 @@ public class Painel : MonoBehaviour
             lendoData = false;
             if (!d.HasValue || ocupado || emCiclo || d.Value.Year < 2000) return;   // menu/carregamento devolve 01/01/1900
             int hoje = d.Value.DayNumber;
-            if (GravarSeVence(hoje)) return;               // primeiro o save e o onze; o ciclo de treino vem a seguir
+            if (OnzeDoDia(hoje)) return;                   // primeiro o onze; o ciclo de treino vem a seguir
             if (hoje == ultimaDataVista) return;          // só age quando o dia do jogo muda (ou no arranque)
             bool primeiraVez = ultimaDataVista == 0;
             ultimaDataVista = hoje;
@@ -286,47 +284,22 @@ public class Painel : MonoBehaviour
         });
     }
 
-    // ---------------- v1.18.0: gravar sozinho ----------------
-    float esperaOnzeAte; string motivoVisto = "";
-    /// true = estou a gravar ou à espera do onze; o ciclo de treino espera.
-    bool GravarSeVence(int hoje)
+    // ---------------- v1.19.0: onze no dia da partida, sem gravar ----------------
+    int diaTentado; float esperaOnzeAte;
+    /// true = estou a escalar para a partida de hoje; o ciclo de treino espera (no máximo 2 minutos).
+    bool OnzeDoDia(int hoje)
     {
-        if (!Plugin.GravarSozinho || Time.unscaledTime < outroClube) return false;
-        if (Time.unscaledTime < esperaOnzeAte) return Escalacao.ACalcular || Escalacao.SaveLido != Escalacao.SaveMaisRecente() || diaEscalado != Escalacao.Data;
-        if (Escalacao.Data == "") try { Escalacao.Ler(); } catch { }
-        string motivo = Gravador.Motivo(hoje, Math.Max(1, Plugin.DiasDiretor));
-        if (motivo == null || Escalacao.ACalcular || Contratacoes.ARodar) return false;
-        string impede = Gravador.Impede();
-        if (impede != null)
-        {
-            if (impede != motivoVisto) { motivoVisto = impede; Plugin.Log.LogInfo($"[Treino] gravar ({motivo}): espero, {impede}"); }
-            return false;
-        }
-        motivoVisto = "";
-        ocupado = true;
-        Leitor.Equipes(l =>
-        {
-            ocupado = false;
-            string nome = l.FirstOrDefault(x => x.Principal)?.Nome;
-            if (!Gravador.MesmoClube(nome)) { Plugin.Log.LogInfo($"[Treino] gravar: \"{nome}\" não é o clube do último save lido, não gravo"); outroClube = Time.unscaledTime + 600f; return; }
-            if (Gravador.Impede() != null) return;
-            GravarAgora(hoje, motivo);
-        });
+        if (!Plugin.EscalarSozinho) return false;
+        if (Time.unscaledTime < esperaOnzeAte) return Escalacao.ACalcular || onzeAPor;
+        string dia = DateOnly.FromDayNumber(hoje).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        if (diaTentado == hoje || diaEscalado == dia || !Escalacao.HaJogo(dia) || Escalacao.ACalcular || Contratacoes.ARodar || Partida.Impede() != null) return false;
+        diaTentado = hoje; esperaOnzeAte = Time.unscaledTime + 120f; onzeAPor = true;
+        Plugin.Log.LogInfo($"[Treino] dia de jogo ({dia}): a escalar com os dados ao vivo");
+        Avisar("TREINO VAZ: hoje há jogo, a preparar a equipa", "Espera cerca de 1 minuto antes de continuar.", 60f);
+        CalcularOnze(false);
         return true;
     }
-    float outroClube;
-
-    void GravarAgora(int hoje, string motivo)
-    {
-        Plugin.Log.LogInfo($"[Treino] gravar: {motivo}");
-        Avisar("TREINO VAZ: a gravar o jogo (" + motivo + ")", "Espera cerca de 1 minuto antes de continuar: ponho a equipa a seguir.", 60f);
-        Gravador.Gravar(hoje, erro =>
-        {
-            Plugin.Log.LogInfo("[Treino] gravar: " + (erro ?? "feito, o ficheiro mudou no disco"));
-            if (erro != null) { Avisar("TREINO VAZ: não gravei o jogo", erro + ". Grava tu, e o resto segue sozinho.", 15f); return; }
-            esperaOnzeAte = Time.unscaledTime + 120f;
-        });
-    }
+    bool onzeAPor;
 
     void FimDoCicloAuto(bool semanaFeita)
     {
@@ -743,8 +716,12 @@ public class Painel : MonoBehaviour
         long save = Escalacao.SaveMaisRecente();
         if (save != 0 && save == Escalacao.SaveLido && Escalacao.Lista.Count > 0 && (!Plugin.InstruirRival || File.Exists(Path.Combine(Plugin.Pasta, "escalacao-adversario.txt"))))
         {
-            status = "Onze: o save já estava lido, a pôr na tática...";
-            Escalacao.GravarLugares((ok, mudou) => { if (ok && !mudou) PorOnze(); else CalcularOnze(true); });   // tática mexida desde então: refaz a conta
+            status = "Onze: a ver se a sugestão ainda é a de hoje...";
+            Semana.LerHoje(d =>
+            {
+                if (d?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) != Escalacao.Data) { CalcularOnze(true); return; }      // os dias passaram: lê o estado de hoje
+                Escalacao.GravarLugares((ok, mudou) => { if (ok && !mudou) PorOnze(); else CalcularOnze(true); });   // tática mexida desde então: refaz a conta
+            });
             return;
         }
         CalcularOnze(true);
@@ -754,10 +731,10 @@ public class Painel : MonoBehaviour
     void CalcularOnze(bool por)
     {
         porNoFim = por;
-        if (por) status = "Onze: a ler o último save gravado (cerca de 30 segundos)...";
+        if (por) status = "Onze: a ler os jogadores (cerca de 40 segundos)...";
         Escalacao.Calcular(erro =>
         {
-            if (!porNoFim) { if (erro == null && Plugin.EscalarSozinho) PorSozinho(); return; }
+            if (!porNoFim) { if (erro == null && Plugin.EscalarSozinho) PorSozinho(); else { onzeAPor = false; if (erro != null && Time.unscaledTime < esperaOnzeAte) Avisar("TREINO VAZ: não escalei a equipa", erro, 12f); } return; }
             porNoFim = false; status = erro ?? "Onze calculado, a pôr na tática...";
             if (erro == null) PorOnze();
         });
@@ -769,13 +746,14 @@ public class Painel : MonoBehaviour
     /// Uma vez por dia de jogo: o que mudares à mão (ou desfizeres) nesse dia fica como o deixaste.
     void PorSozinho(int vez = 0)
     {
-        if (!Plugin.EscalarSozinho || Escalacao.Data == diaEscalado) return;
-        if (ocupado || emCiclo) { if (vez < 90) Dados.Depois(2f, () => PorSozinho(vez + 1)); return; }
+        if (!Plugin.EscalarSozinho || Escalacao.Data == diaEscalado) { onzeAPor = false; return; }
+        if (ocupado || emCiclo) { if (vez < 90) Dados.Depois(2f, () => PorSozinho(vez + 1)); else onzeAPor = false; return; }
         string impede = Partida.Impede();
         if (impede != null)
         {
             Plugin.Log.LogInfo("[Treino] onze sozinho: não mexi, " + impede);
-            if (vez < 10) Dados.Depois(3f, () => PorSozinho(Math.Max(vez, 0) + 1));      // o jogo pode estar só a processar
+            if (vez < 10) Dados.Depois(3f, () => PorSozinho(vez + 1));      // o jogo pode estar só a processar
+            else onzeAPor = false;
             return;
         }
         diaEscalado = Escalacao.Data; onzeSozinho = true;
@@ -805,7 +783,7 @@ public class Painel : MonoBehaviour
         if (Plugin.DiasDiretor <= 0 || save == diretorSave || ocupado || emCiclo || Escalacao.ACalcular || Contratacoes.ARodar || Contratacoes.DiretorARodar || Escalacao.SaveLido != save) return;
         diretorSave = save;                 // uma tentativa por save, corra bem ou mal
         if (Diretor.Data == null) Diretor.Ler();
-        if (Diretor.Vence(Escalacao.Data, Plugin.DiasDiretor)) RodarDiretor();
+        if (Diretor.Vence(Escalacao.DataSave, Plugin.DiasDiretor)) RodarDiretor();
     }
 
     void MostrarDiretor() { relatorio.Clear(); relatorio.AddRange(Diretor.Linhas); topo = 0; }
@@ -871,7 +849,7 @@ public class Painel : MonoBehaviour
             Adversario.Desfazer(t, r => { rival = r; if (Escalacao.PodeDesfazer) Escalacao.Desfazer(s => FimOnze(s + " " + r)); else FimOnze(r); });
         });
     }
-    void FimOnze(string s) { ocupado = false; if (onzeSozinho) Avisar("TREINO VAZ: equipa para " + Escalacao.Jogo, s, 12f); status = s; Plugin.Log.LogInfo("[Treino] " + s); }
+    void FimOnze(string s) { ocupado = false; onzeAPor = false; if (onzeSozinho) Avisar("TREINO VAZ: equipa para " + Escalacao.Jogo, s, 12f); status = s; Plugin.Log.LogInfo("[Treino] " + s); }
 
     /// Abre a ficha e fecha o painel para ela se ver. Se não der, deixa o nome copiado e diz porquê.
     void AbrirFicha(Contratacoes.Sugestao s)

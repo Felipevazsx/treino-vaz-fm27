@@ -17,9 +17,15 @@ internal static class Escalacao
 
     public sealed record Linha(string Tipo, string Lugar, string Nome, string Idade, string Ca, string Condicao, string Minutos, string Nota, long Id);
     public static readonly List<Linha> Lista = new();
-    public static string Jogo = "", Data = "", Jovens = "";
+    public static string Jogo = "", Data = "", Jovens = "", DataSave = "";      // Data = dia do jogo a que a sugestão se refere; DataSave = dia do save usado
     public static long SaveLido;     // hora do save de onde saiu a sugestão (ms desde 1970, UTC)
     public static bool ACalcular;
+
+    /// O calendário do último save tem jogo nosso neste dia (dd/MM/yyyy)?
+    public static bool HaJogo(string dia)
+    {
+        try { string f = Path.Combine(Plugin.Pasta, "escalacao-datas.txt"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == dia); } catch { return false; }
+    }
 
     /// Hora do save mais recente (o mesmo que o script escolhe), ou 0.
     public static long SaveMaisRecente()
@@ -40,12 +46,17 @@ internal static class Escalacao
         GravarLugares((ok, _) =>
         {
             if (!ok || Contratacoes.ARodar) { ACalcular = false; fim("Onze: não consegui ler a tática do jogo. Abre a tática e clica outra vez."); return; }
+            // v1.19.0: antes da conta, o estado de hoje lido do jogo. Sem ele, a conta usa só o save (e a trava da data decide).
+            Vivo.Gravar(vivo =>
+            {
+            if (Contratacoes.ARodar) { ACalcular = false; fim("Onze: já estou a ler o save, clica outra vez daqui a pouco."); return; }
             Contratacoes.Executar(Script, "escalacao.txt", (linhas, erro) =>
             {
                 ACalcular = false;
                 if (erro == null) try { Ler(); } catch (Exception e) { erro = "Onze: " + e.Message; }
                 Plugin.Log.LogInfo("[Treino] onze: " + (erro ?? $"{Lista.Count} jogadores para {Jogo}"));
                 fim(erro);
+            });
             });
         });
     }
@@ -77,7 +88,7 @@ internal static class Escalacao
         string f = Path.Combine(Plugin.Pasta, "escalacao-painel.txt");
         if (!File.Exists(f)) return;
         var l = File.ReadAllLines(f, Encoding.UTF8);
-        var cab = l[0].Split('\t'); Jogo = cab[0]; Data = cab.Length > 1 ? cab[1] : "?"; Jovens = cab.Length > 2 ? cab[2] : "?"; SaveLido = cab.Length > 3 && long.TryParse(cab[3], out var ms) ? ms : 0;
+        var cab = l[0].Split('\t'); Jogo = cab[0]; Data = cab.Length > 1 ? cab[1] : "?"; Jovens = cab.Length > 2 ? cab[2] : "?"; DataSave = cab.Length > 4 ? cab[4] : Data; SaveLido = cab.Length > 3 && long.TryParse(cab[3], out var ms) ? ms : 0;
         Lista.Clear();
         foreach (var c in l.Skip(1).Select(x => x.Split('\t')).Where(c => c.Length >= 10))
             Lista.Add(new Linha(c[0], c[2], c[3], c[4], c[5], c[6], c[7], c[8], long.TryParse(c[9], out var id) ? id : 0));
