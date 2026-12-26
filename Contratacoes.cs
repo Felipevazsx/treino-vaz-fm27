@@ -15,6 +15,7 @@ internal static class Contratacoes
     public static string Python = Raiz + @"FM27-Tactics-Lab-PT-3\app\python\python.exe";
     public static string Script = Raiz + @"FM27-Treino-Vaz\contratacoes\contratar.py";
     public static bool ARodar { get; private set; }
+    public static bool DiretorARodar { get; private set; }      // o relatório do diretor corre à parte, para não prender o ESCALAR ONZE
 
     public sealed record Sugestao(string Secao, string Nome, string Idade, string Clube, string Posicao, string Ca, string Pa, string Oferta, string Nota, long Id);
     public static readonly List<Sugestao> Topo = new();
@@ -37,9 +38,10 @@ internal static class Contratacoes
 
     public static void Rodar(Action<List<string>, string> pronto) => Executar(Script, "contratacoes.txt", pronto);
 
-    public static void Executar(string script, string ficheiro, Action<List<string>, string> pronto)
+    public static void Executar(string script, string ficheiro, Action<List<string>, string> pronto, bool diretor = false)
     {
-        if (ARodar) return;
+        if (diretor ? DiretorARodar : ARodar) return;
+        void Marca(bool v) { if (diretor) DiretorARodar = v; else ARodar = v; }
         string saida = Path.Combine(Plugin.Pasta, ficheiro);
         string saves = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sports Interactive", "Football Manager 27", "games");
         Process p;
@@ -54,7 +56,7 @@ internal static class Contratacoes
             try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
         }
         catch (Exception e) { pronto(new List<string>(), "Contratações: " + e.Message); return; }
-        ARodar = true;
+        Marca(true);
         float limite = UnityEngine.Time.unscaledTime + 180f;
         Dados.Depois(1f, Ver);
 
@@ -62,7 +64,7 @@ internal static class Contratacoes
         {
             bool acabou = p.HasExited;
             if (!acabou && UnityEngine.Time.unscaledTime < limite) { Dados.Depois(0.5f, Ver); return; }
-            ARodar = false;
+            Marca(false);
             if (!acabou) { try { p.Kill(); } catch { } pronto(new List<string>(), "Contratações: o leitor passou de 3 minutos e foi parado."); return; }
             var linhas = new List<string>();
             try { linhas = File.ReadAllLines(saida, Encoding.UTF8).ToList(); } catch { }

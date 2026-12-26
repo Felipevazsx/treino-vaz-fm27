@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.16.0 (26/12/2026)
+
+**Relatório semanal do diretor.** Avalia o plantel inteiro uma vez por semana de jogo: quem vender, emprestar, renovar ou usar mais. Só mostra, não mexe em nada.
+
 ## 1.15.3 (25/12/2026)
 
 **Instruções enviadas uma de cada vez.** Quando chegavam várias no mesmo instante o jogo só aceitava a primeira. Passam a ir espaçadas e são confirmadas numa releitura.
