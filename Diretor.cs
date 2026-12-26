@@ -35,6 +35,22 @@ internal static class Diretor
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] diretor: " + e.Message); }
     }
 
+    /// v1.29.0: plano de evolução, escrito a cada onze calculado.
+    public static List<string> PlanoDeEvolucao()
+    {
+        var r = new List<string>(); string f = Path.Combine(Plugin.Pasta, "evolucao-painel.txt");
+        try
+        {
+            if (!File.Exists(f)) { r.Add("Ainda sem plano: grava o jogo, que ele fica pronto em menos de um minuto."); return r; }
+            var l = File.ReadAllLines(f, Encoding.UTF8);
+            foreach (var x in l.Skip(1))
+                if (x.StartsWith("#")) { if (r.Count > 0) r.Add(""); r.Add("=== " + x.Substring(1) + " ==="); } else Partir(x, r);
+            r.Insert(0, "EVOLUCAO, dia " + l[0].Trim());
+        }
+        catch (Exception e) { r.Add("Plano: " + e.Message); }
+        return r;
+    }
+
     static void Partir(string s, List<string> saida)
     {
         string recuo = s.StartsWith(" ") ? "      " : "    ";

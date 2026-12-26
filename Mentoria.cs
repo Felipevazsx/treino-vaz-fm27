@@ -48,7 +48,7 @@ internal static class Mentoria
             + (Tem(j.Hierarquia, new[] { "líder", "lider" }) ? 4 : Tem(j.Hierarquia, new[] { "muito influente" }) ? 3 : Tem(j.Hierarquia, new[] { "influente" }) ? 2 : 0);
         var mentores = livres.Where(j => j.Idade >= 24 && j.Determinacao >= DeterminacaoMinima && Nivel(j.Personalidade) >= NivelMinimo)
                              .OrderByDescending(Pont).Take(4).ToList();
-        var jovens = livres.Where(j => j.Idade <= 21 && !mentores.Contains(j)).OrderByDescending(j => j.Potencial).ThenBy(j => j.Idade).ToList();
+        var jovens = livres.Where(j => j.Idade <= 21 && !mentores.Contains(j)).OrderByDescending(j => PlanoEvolucao.Falta(j.PessoaId)).ThenByDescending(j => j.Potencial).ThenBy(j => j.Idade).ToList();
         rel.Add($"  mentoria: {mentores.Count} mentores possíveis (24+ anos, determinação ≥{DeterminacaoMinima}, personalidade boa ou de elite), {jovens.Count} jovens até 21 anos");
         var grupos = mentores.Select(m => new Grupo { Membros = { m } }).ToList();
         foreach (var j in jovens)

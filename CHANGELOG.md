@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.29.0 (26/12/2026)
+
+**Plano de evolução e rotação conforme a força do adversário.** Os jovens com mais potencial cresciam pouco porque quase não jogavam: jogavam sempre os melhores, fosse quem fosse o adversário. Agora cada jogador até aos 24 anos tem uma meta de minutos e um destino (onze, banco, camadas jovens ou empréstimo). Contra adversários fortes joga a força total, sem a regra dos três jovens; contra médios entram até 2 jogadores do plano e contra fáceis até 4, sempre com um limite de xG perdido por jogo e de diferença para o titular. A mentoria e a promoção dão prioridade a quem tem mais a crescer. Cada save deixa uma fotografia da habilidade para se ver quem sobe. As metas e as fronteiras são escolhas, não foram medidas.
+
 ## 1.28.1 (26/12/2026)
 
 **Não escalar quem está na seleção nem voltar a escalar depois da partida.** O jogo deixa pôr na tática quem está ao serviço da seleção e o plugin não olhava para esse aviso: em 15/01/2028 pôs na baliza um guarda-redes que estava com a seleção até 24/01. Agora fica de fora até à data de regresso que o jogo indica, também quando o onze é escolhido dias antes. No mesmo dia, ao acabar a partida, o plugin achou que ainda faltava escalar e pôs dez reservas por causa do cansaço do jogo: agora, com a partida aberta ou depois de se usar o botão, já não escala sozinho nesse dia. Inclui testes da seleção com os avisos reais do jogo. As duas correções ainda por ver no jogo.

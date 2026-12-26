@@ -156,6 +156,14 @@ namespace TreinoVaz
             Ver(AusenciaRegra.NaSelecao("2", new[] { Sn(0, "Desejado"), Sn(5, "Ao serviço da selecção do Japão Sub-23. Data estimada de regresso: 24/1/2028") }) == "24/01/2028", "na seleção, com a data de regresso");
             Ver(AusenciaRegra.NaSelecao("2", new (long?, string)[0]) == "1" && AusenciaRegra.NaSelecao("-1", new[] { Sn(5, null) }) == "1", "na seleção sem data");
             Ver(AusenciaRegra.NaSelecao("4", new[] { Sn(32, "Inelegível por ter idade superior") }) == "0" && AusenciaRegra.NaSelecao(null, new (long?, string)[0]) == "0", "a idade nas equipas jovens não tira ninguém do onze");
+            // v1.29.0: plano de evolução
+            string pe = Path.Combine(Plugin.Pasta, "evolucao-prioridade.txt");
+            PlanoEvolucao.Ler(pe); PlanoEvolucao.Elenco(new long[] { 1, 2, 3 });
+            Ver(!PlanoEvolucao.Conhecido && PlanoEvolucao.Merece(1), "sem plano, a promoção fica como antes");
+            File.WriteAllText(pe, "1\t0.500\t40\n2\t0.000\t10\n3\t0.100\t20\nestragada\n"); PlanoEvolucao.Ler(pe); PlanoEvolucao.Elenco(new long[] { 1, 8, 9 });
+            Ver(!PlanoEvolucao.Conhecido && PlanoEvolucao.Falta(1) == 0 && PlanoEvolucao.Merece(8), "plano de outra carreira não conta");
+            PlanoEvolucao.Elenco(new long[] { 1, 2, 3, 4 }); PlanoEvolucao.Elenco(new long[] { 7 });
+            Ver(PlanoEvolucao.Falta(1) == 40 && PlanoEvolucao.Merece(2) && !PlanoEvolucao.Merece(4), "com plano, só se promove quem ainda pode crescer");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 
             Directory.Delete(Plugin.Pasta, true);

@@ -1,7 +1,7 @@
 """Sugestão de onze e banco para o próximo jogo, lida do save do FM27 (só leitura).
    python escalar.py <pasta dos saves ou arquivo .fm> <arquivo de saída .txt>
-Regras do treinador: jogam sempre os melhores; pelo menos 3 jovens da casa (até 21 anos) no onze, os que custam menos nível;
-quem já tem minutos no time principal (conhece a tática) leva vantagem. Sem rodízio por adversário fraco: só sai quem não está em condições.
+Regras do treinador: contra adversário forte jogam os melhores, sem exceções; contra médio e fácil há pelo menos 3 jovens da casa (até 21 anos)
+e entram jogadores do plano de evolução (evolucao.py) enquanto a perda de força couber no limite. Quem já tem minutos no time principal leva vantagem.
 Nível do posto = o do contratar.py (habilidade atual + posição + atributos da função) menos os descontos de estado abaixo.
 Os descontos são estimativas minhas, não medidas no motor."""
 import sys, os, collections, itertools, datetime, warnings, json, pickle, shutil, subprocess, tempfile, time
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from pathlib import Path
 warnings.simplefilter('ignore')
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent/'contratacoes'))
-import contratar as C
+import contratar as C, evolucao as V
 
 JOVENS, IDADE_JOVEM, BANCO = 3, 21, 12
 COND_MIN = 75          # abaixo disto não começa o jogo
@@ -46,8 +46,8 @@ CACHE = None      # escalacao-cache.pkl: o save já lido. Enquanto o save for o 
 
 def chave_cache(f):
     """Muda se o save, este script ou o leitor mudarem."""
-    e = f.stat(); cod = [Path(__file__), Path(C.__file__), C.FONTE/'desktop_save_compat.py']
-    return ('v1', f.name, e.st_mtime_ns, e.st_size, tuple(x.stat().st_mtime_ns for x in cod if x.is_file()))
+    e = f.stat(); cod = [Path(__file__), Path(C.__file__), Path(V.__file__), C.FONTE/'desktop_save_compat.py']
+    return ('v2', f.name, e.st_mtime_ns, e.st_size, tuple(x.stat().st_mtime_ns for x in cod if x.is_file()))
 
 
 def guardar(ch, d, j):
@@ -101,7 +101,7 @@ def ler(origem, vivo=None):
         if CACHE and origem.stat().st_mtime_ns == m: guardar(chave_cache(origem), d, j)
     d, j = lido; g = proximo(j, d['hoje'], vivo[0] if vivo else None)
     d.update(datas=g['datas'] if g else [], clube_nomes=g['clube'] if g else [], save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
-             adversario=(g['adversario'], g['casa']) if g else None, rivais=d.pop('por_clube').get(g['clube_adv'] if g else None, []))
+             adversario=(g['adversario'], g['casa']) if g else None, clube_adv=g['clube_adv'] if g else None, jogos=j['jogos'], por_clube=d['por_clube'], rivais=d['por_clube'].get(g['clube_adv'] if g else None, []))
     aplicar_vivo(d, vivo)
     return d
 
@@ -126,7 +126,7 @@ def _ler_save(origem):
     finally: shutil.rmtree(pasta, ignore_errors=True)
     # só o que a conta usa: os rivais dos jogos que faltam e a amostra com que se mede cada posto (Posto só olha para 110 ou mais)
     d['por_clube'] = {c: d['por_clube'].get(c, []) for c in {f['clube_adv'] for f in g['jogos']}}
-    d['todos'] = [p for p in d['todos'] if p.ability.current >= 110]
+    d['curva'] = V.curva(d['todos']); d['todos'] = [p for p in d['todos'] if p.ability.current >= 110]
     return m, d, g
 
 
@@ -144,10 +144,13 @@ def _jogadores(caminho):
         todos = [p for p in gente if p.ability.current and p.ability.current >= 80
                  and (p.club_uid is None or gen(p.team_club_uid or p.club_uid) == eu.gender.raw)]
         meus = [p for p in todos if p.club_uid == eu.uid or p.team_id == eq]
-        ids = {p.uid for p in meus}
-        minutos = {}
+        cedidos = [p for p in todos if p.on_loan and p.loan_parent_club_uid == eu.uid and p not in meus]
+        ids = {p.uid for p in meus+cedidos}
+        minutos, minutos_fora = {}, collections.Counter()
         for x in s.player_season_stats():
-            if x.player_uid in ids and x.team_id == eq and str(x.kind) == 'overall':
+            if x.player_uid not in ids or str(x.kind) != 'overall': continue
+            if x.team_id != eq: minutos_fora[x.player_uid] += x.minutes or 0
+            else:
                 m, n = minutos.get(x.player_uid, (0, 0)); minutos[x.player_uid] = (m+(x.minutes or 0), n+(x.starts or 0)+(x.substitute_appearances or 0))
         lesao, recente = {}, {}
         for x in s.injuries():
@@ -162,7 +165,7 @@ def _jogadores(caminho):
         try:
             reg = s._context.player_records(); ficha = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items()}
         except Exception: ficha = {}
-    return dict(hoje=hoje, clube=eu.uid, nome=eu.name, eq=eq, todos=todos, meus=meus, minutos=minutos, lesao=lesao, recente=recente, tatica=tatica, atual=atual, ficha=ficha, por_clube=por_clube)
+    return dict(cedidos=cedidos, hoje=hoje, clube=eu.uid, nome=eu.name, eq=eq, todos=todos, meus=meus, minutos=minutos, minutos_fora=minutos_fora, lesao=lesao, recente=recente, tatica=tatica, atual=atual, ficha=ficha, por_clube=por_clube)
 
 
 def rotulo(c):
@@ -247,16 +250,29 @@ def escolher(d):
         t = [[v+(1000 if j in forcar else 0) for j, v in enumerate(l)] for l in val]
         r = list(assign(t)); return sum(val[i][j] for i, j in enumerate(r)), r
     livre_v, livre = resolve(); total, onze = livre_v, livre
+    W = [C.PESO[C.setor(c[0], c[2])] for c in chaves]; forca = lambda r: sum(w*val[i][j] for i, (w, j) in enumerate(zip(W, r))); custo = lambda r: max(0, forca(livre)-forca(r))
+    tipo, eles = V.adversario(d.get('rivais') or [], sum(E[j].ability.current for j in livre)/11, d['adversario'][1], d.get('clube_adv')) if d.get('adversario') else ('FORTE', None)
     J = [j for j, p in enumerate(E) if jovem(p) and p.ability.potential]
     J = sorted(J, key=lambda j: -max(l[j] for l in val))[:9]
-    if sum(j in J for j in livre) < JOVENS and len(J) >= JOVENS:
+    if tipo != 'FORTE' and sum(j in J for j in livre) < JOVENS and len(J) >= JOVENS:
         # entre os trios, conta um pouco o potencial: 1 ponto de nível por 10 de potencial
         opc = []
         for tri in itertools.combinations(J, JOVENS):
             v, r = resolve(tri)
             if all(j in r for j in tri): opc.append((v+.1*sum(E[j].ability.potential for j in tri), v, r))
         if opc: _, total, onze = max(opc, key=lambda o: o[0])
-    return dict(E=E, L=L, chaves=chaves, val=val, desc=desc, fora=fora_, livre=livre, livre_v=livre_v, onze=onze, total=total, jovem=jovem)
+    # minutos para quem precisa de crescer: nunca quem volta de lesão a sério nem num posto que não é o dele
+    pl = d.get('planos', {}); cand = {j: pl[p.uid]['prio'] for j, p in enumerate(E) if p.uid in pl and d['recente'].get(p.uid, (0, 0))[1] < 2}
+    ja = tuple(j for j in onze if jovem(E[j]))[:JOVENS] if tipo != 'FORTE' else ()
+    def com(forcar):
+        o = resolve(set(ja) | set(forcar))[1]
+        return o if all(C.fam(E[j], chaves[i][0]) >= 10 and val[i][livre[i]]-val[i][j] <= V.REGRAS[tipo][2] for i, j in enumerate(o) if j in forcar) else None
+    onze, crescer = V.rodar(onze, com, custo, cand, tipo)
+    total = sum(val[i][j] for i, j in enumerate(onze))
+    custos = {}
+    for j, p in enumerate(E):
+        if p.uid in pl: custos[p.uid] = [(W[i]*q, q) for i in range(11) if C.fam(p, chaves[i][0]) >= 10 for q in [max(0, val[i][livre[i]]-val[i][j])]]
+    return dict(tipo=tipo, eles=eles, crescer=crescer, custo=custo(onze), custos=custos, planos=pl, E=E, L=L, chaves=chaves, val=val, desc=desc, fora=fora_, livre=livre, livre_v=livre_v, onze=onze, total=total, jovem=jovem)
 
 
 def banco(r, BANCO=BANCO):
@@ -272,7 +288,7 @@ def banco(r, BANCO=BANCO):
         c = [j for j in linha() if any(C.fam(E[j], ch[i][0]) >= 10 for i in ii)]
         if c and len(B) < BANCO: B.append(max(c, key=lambda j: max(val[i][j] for i in ii)))
     # o resto: os melhores, com um empurrão para jovens de potencial alto
-    f = lambda j: max(val[i][j] for i in campo)+(.15*max(0, E[j].ability.potential-130)+4 if r['jovem'](E[j]) and E[j].ability.potential else 0)
+    f = lambda j: max(val[i][j] for i in campo)+(.15*max(0, E[j].ability.potential-130)+4 if r['jovem'](E[j]) and E[j].ability.potential else 0)+15*r.get('planos', {}).get(E[j].uid, {}).get('prio', 0)
     B += sorted(linha(), key=lambda j: -f(j))[:BANCO-len(B)]
     return B
 
@@ -311,17 +327,40 @@ def instrucoes(d, r):
     return L
 
 
+def frase(r):
+    """Uma linha para o painel: que adversário é e o que se fez por isso."""
+    f = 'sem dados do adversário' if r['eles'] is None else f"adversário {r['tipo']} (11 melhores {r['eles']:.0f}, nós {sum(r['E'][j].ability.current for j in r['livre'])/11:.0f})"
+    if r['tipo'] == 'FORTE': return f+': força total'
+    return f+': '+('minutos para '+', '.join(r['E'][j].name for j in r['crescer']) if r['crescer'] else 'ninguém do plano cabe sem enfraquecer a equipa')+f", custa {r['custo']:.2f} xG"
+
+
+def calendario(d, r):
+    """Os próximos jogos e o que se espera de cada um, com o melhor onze sem contar o cansaço de hoje."""
+    from desktop_ideal_squad import assign
+    eu = [p for p in d['meus'] if p.team_id == d['eq'] and p.uid not in d['lesao']]
+    if len(eu) < 11: return []
+    nosso = sum(eu[j].ability.current for j in assign([[nivel(x, p) for p in eu] for x in r['L']]))/11; L = []
+    for f in sorted((f for f in d.get('jogos', []) if f['data'] >= d['hoje'].isoformat()), key=lambda f: f['data'])[:8]:
+        t, m = V.adversario(d['por_clube'].get(f['clube_adv'], []), nosso, f['casa'], f['clube_adv'])
+        L.append(f"{datetime.date.fromisoformat(f['data']):%d/%m} {'casa' if f['casa'] else 'fora'} {f['adversario'] or '?'}: {t}" + (f' ({m:.0f} contra {nosso:.0f})' if m else ''))
+    return L
+
+
 def main(origem, saida):
     global CACHE; CACHE = Path(saida).with_name('escalacao-cache.pkl')
     C.LUGARES = Path(saida).with_name('escalacao-lugares.txt')      # antes de escolher: posições sem bola lidas do jogo
-    vivo = ler_vivo(Path(saida).with_name('escalacao-vivo.txt')); d = origem if isinstance(origem, dict) else ler(origem, vivo); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
+    vivo = ler_vivo(Path(saida).with_name('escalacao-vivo.txt')); d = origem if isinstance(origem, dict) else ler(origem, vivo)
+    hist = Path(saida).with_name('evolucao-habilidade.csv'); dia = d.get('save_de', d['hoje'])
+    d['planos'] = V.planos(d, V.ler_historico(hist, d['save'], dia), V.ordens(Path(saida).with_name('diretor-accoes.txt'))); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
     adv = f"{d['adversario'][0] or '?'} ({'casa' if d['adversario'][1] else 'fora'}, {d['jogo'].date:%d/%m})" if d['jogo'] else 'sem jogo marcado'
     n = sum(r['jovem'](E[j]) for j in r['onze'])
-    S = [f"ONZE para {adv} - {d['tatica'].name} - {d['hoje']:%d/%m/%Y}, save de {d.get('save_de', d['hoje']):%d/%m/%Y}", f"Jovens da casa no onze: {n}" + (f" (custam {r['livre_v']-r['total']:.0f} pontos de nível no total)" if r['total'] < r['livre_v']-.5 else ' (já entram pelo nível)'), '']
-    T = [f"{adv}\t{d['hoje']:%d/%m/%Y}\t{n}\t{d.get('mtime', 0)}\t{d.get('save_de', d['hoje']):%d/%m/%Y}"]
+    S = [f"ONZE para {adv} - {d['tatica'].name} - {d['hoje']:%d/%m/%Y}, save de {d.get('save_de', d['hoje']):%d/%m/%Y}", f"Jovens da casa no onze: {n}", frase(r), '']
+    T = [f"{adv}\t{d['hoje']:%d/%m/%Y}\t{n}\t{d.get('mtime', 0)}\t{d.get('save_de', d['hoje']):%d/%m/%Y}\t{frase(r)}"]
     def linha(tipo, i, j, onde):
         p = E[j]; m = d['minutos'].get(p.uid, (0, 0))[0]; av = list(r['desc'][p.uid][1])
         if r['jovem'](p): av.insert(0, f'JOVEM, potencial {p.ability.potential}')
+        x = r['planos'].get(p.uid)
+        if x and x['prio'] > 0: av.insert(0, ('PARA CRESCER, ' if j in r['crescer'] else 'plano: ')+f"{x['minutos']} de {x['meta']} min")
         S.append(f"  {onde:<27} {p.name} ({p.age}) CA {p.ability.current} | nível {val[i][j]:.0f} | cond {p.raw_condition/100:.0f}% ritmo {p.raw_match_sharpness/100:.0f}% | {m} min" + (' | '+', '.join(av) if av else ''))
         T.append('\t'.join(map(str, (tipo, i, onde, p.name, p.age, p.ability.current, round(p.raw_condition/100), m, ', '.join(av), d['ficha'].get(p.uid, 0)))))
     for i, j in enumerate(r['onze']): linha('ONZE', i, j, rotulo(r['chaves'][i]))
@@ -340,8 +379,12 @@ def main(origem, saida):
     saida = Path(saida)
     A = [T[0]]+['\t'.join(map(str, x)) for x in instrucoes(d, r)]
     J = ['/'.join(reversed(x.split('-'))) for x in d.get('datas') or []]      # dias de jogo: o plugin escala sozinho nesses dias
-    for f, l in ((saida.with_name('escalacao-datas.txt'), J), (saida.with_name('escalacao-habituais.txt'), [str(x) for x in habituais(d)]), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
+    for f, l in ((saida.with_name('escalacao-datas.txt'), J), (saida.with_name('escalacao-habituais.txt'), [str(x) for x in habituais(d)]), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T),
+                 (saida.with_name('evolucao-prioridade.txt'), [f"{d['ficha'][u]}\t{x['prio']:.3f}\t{x['falta']}" for u, x in d['planos'].items() if u in d['ficha']]),
+                 (saida.with_name('evolucao-painel.txt'), [f"{d['hoje']:%d/%m/%Y}"]+V.texto(d['planos'], r['custos'], calendario(d, r)))):
         t = f.with_suffix('.tmp'); t.write_text('\n'.join(l)+'\n', encoding='utf-8'); os.replace(t, f)
+    try: V.gravar_historico(hist, d['save'], dia, [p for p in d['meus'] if p.club_uid == d['clube']])
+    except OSError as e: print('histórico:', e, file=sys.stderr)
     return d, r, B, S
 
 

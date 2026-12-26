@@ -17,7 +17,7 @@ internal static class Escalacao
 
     public sealed record Linha(string Tipo, string Lugar, string Nome, string Idade, string Ca, string Condicao, string Minutos, string Nota, long Id);
     public static readonly List<Linha> Lista = new();
-    public static string Jogo = "", Data = "", Jovens = "", DataSave = "";      // Data = dia do jogo a que a sugestão se refere; DataSave = dia do save usado
+    public static string Jogo = "", Data = "", Jovens = "", DataSave = "", Frase = "";      // Data = dia do jogo a que a sugestão se refere; DataSave = dia do save usado
     public static long SaveLido;     // hora do save de onde saiu a sugestão (ms desde 1970, UTC)
     public static bool ACalcular;
 
@@ -95,7 +95,7 @@ internal static class Escalacao
         string f = Path.Combine(Plugin.Pasta, "escalacao-painel.txt");
         if (!File.Exists(f)) return;
         var l = File.ReadAllLines(f, Encoding.UTF8);
-        var cab = l[0].Split('\t'); Jogo = cab[0]; Data = cab.Length > 1 ? cab[1] : "?"; Jovens = cab.Length > 2 ? cab[2] : "?"; DataSave = cab.Length > 4 ? cab[4] : Data; SaveLido = cab.Length > 3 && long.TryParse(cab[3], out var ms) ? ms : 0;
+        var cab = l[0].Split('\t'); Jogo = cab[0]; Data = cab.Length > 1 ? cab[1] : "?"; Jovens = cab.Length > 2 ? cab[2] : "?"; DataSave = cab.Length > 4 ? cab[4] : Data; Frase = cab.Length > 5 ? cab[5] : ""; SaveLido = cab.Length > 3 && long.TryParse(cab[3], out var ms) ? ms : 0;
         Lista.Clear();
         foreach (var c in l.Skip(1).Select(x => x.Split('\t')).Where(c => c.Length >= 10))
             Lista.Add(new Linha(c[0], c[2], c[3], c[4], c[5], c[6], c[7], c[8], long.TryParse(c[9], out var id) ? id : 0));

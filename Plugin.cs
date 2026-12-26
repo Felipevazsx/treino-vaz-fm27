@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.28.1")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.29.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -132,6 +132,7 @@ public class Painel : MonoBehaviour
             else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
                     else if (cmd.StartsWith("compras")) VerCompras();        // só lê as folhas, não envia nada
                     else if (cmd.StartsWith("diretor")) RodarDiretor();
+                    else if (cmd.StartsWith("evolucao")) { aberto = true; VerEvolucao(); }
                     else if (cmd.StartsWith("escal")) Escalar();
                     else if (cmd.StartsWith("ponze")) PorOnze();        // põe o último onze calculado, sem reler o save
                     else if (cmd.StartsWith("adversario")) InstruirAdversario(cmd.Contains("ler"));
@@ -406,6 +407,7 @@ public class Painel : MonoBehaviour
         GUI.enabled = !ocupado && (!Contratacoes.ARodar || Escalacao.ACalcular);
         if (Entrada.Botao(new Rect(cx + 700, cy, 150, 28), "ESCALAR ONZE")) Escalar();
         GUI.enabled = true;
+        if (Entrada.Botao(new Rect(cx + 860, cy, 120, 28), "EVOLUCAO")) VerEvolucao();
         if (Entrada.Botao(new Rect(cx + 250, cy, 140, 28), "Abrir pasta")) Application.OpenURL("file:///" + Plugin.Pasta.Replace('\\', '/'));
         GUI.enabled = true;
         var rectFechar = new Rect(cx + cw - 90, cy, 90, 28);
@@ -443,6 +445,7 @@ public class Painel : MonoBehaviour
         if (!verificando) { corrigidos.Clear(); vezesCorrigido.Clear(); mudados.Clear(); verificarTudo = false; segundaVerificacao = false; inicioCiclo = inicioRodar; }
         Leitor.SemConversas = verificando || soSemana;
         Plugin.Log.LogInfo($"[Treino] Rodar aplicar={aplicar}");
+        PlanoEvolucao.Ler(Path.Combine(Plugin.Pasta, "evolucao-prioridade.txt"));
         ocupado = true; relatorio.Clear();
         status = (verificando ? "[verificação] " : cicloAuto ? "[auto] " : "") + "Lendo equipes...";
         if (!verificando) { Auditor.Comecar(); Auditor.Esperado.Clear(); }
@@ -569,6 +572,7 @@ public class Painel : MonoBehaviour
                 Tatica.Lugares(eq, (lugares, infoTatica) =>
                 Leitor.Jogadores(eq, jogs =>
                 {
+                    PlanoEvolucao.Elenco(jogs.Select(j => j.PessoaId));
                     if (so != null && jogs.Count < so.Count) Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: verificação só achou {jogs.Count} dos {so.Count} jogadores mudados");
                     relatorio.Add($"== {eq.Nome} ({jogs.Count} jogadores) - tática: {lugares.Count} lugares lidos; {infoTatica}");
                     if (!verificando) Auditor.Equipa(eq, jogs.Count, lugares.Count, infoTatica);
@@ -606,7 +610,7 @@ public class Painel : MonoBehaviour
                         if (p.FuncaoComBola != null) partes.Add($"com bola {Vazio(j.FuncaoTreino)} → {p.FuncaoComBola} ({p.MotivoFuncao})");
                         if (p.FuncaoSemBola != null) partes.Add($"sem bola {Vazio(j.FuncaoSemBola)} → {p.FuncaoSemBola} ({p.MotivoFuncao})");
                         var (tc, motivoConversa) = Conversa.Decidir(j, Plugin.Cfg);
-                        if (Plugin.Cfg.Promover && !eq.Principal && promovidos < 2 && (j.Nota ?? 0) >= Afinador.PromoverNota
+                        if (Plugin.Cfg.Promover && !eq.Principal && promovidos < 2 && PlanoEvolucao.Merece(j.PessoaId) && (j.Nota ?? 0) >= Afinador.PromoverNota
                             && j.ConversasElogio.Count > 0 && !Afinador.JaPromovido(j.PessoaId))
                         { tc = TipoConversa.TreinarComMaisVelhos; motivoConversa = $"nota de treino {j.Nota:0.00} ≥ {Afinador.PromoverNota:0.0}"; promovidos++; }
                         int dConv = MemoriaDias.Desde(j, "conversa");
@@ -747,6 +751,7 @@ public class Painel : MonoBehaviour
         if (Entrada.Botao(new Rect(x + w - 150, y - 2, 150, 24), "DESFAZER ONZE")) DesfazerOnze();
         GUI.enabled = true;
         y += 26; h -= 26;
+        if (Escalacao.Frase != "") { GUI.Label(new Rect(x, y, w, 22), Escalacao.Frase); y += 24; h -= 24; }      // v1.29.0: força do adversário e quem entra para crescer
         if (rival != "") { GUI.Label(new Rect(x, y, w, 36), rival); y += 38; h -= 38; }
         float meio = w / 2, ya = y, yb = y, fim = y + h;
         GUI.Label(new Rect(x, ya, meio, 20), "ONZE"); ya += 20;
@@ -878,6 +883,8 @@ public class Painel : MonoBehaviour
         Vendas.Executar(Vendas.LerOrdens(), false, r => { if (r.Length > 0) Avisar("DIRETOR: lista de transferências", r, 15f); });
     }
 
+    void VerEvolucao() { if (ocupado) return; relatorio.Clear(); relatorio.AddRange(Diretor.PlanoDeEvolucao()); topo = 0; verTopo = verOnze = false; }
+
     void MostrarDiretor() { relatorio.Clear(); relatorio.AddRange(Diretor.Linhas); topo = 0; }
 
     void RodarDiretor()
@@ -943,7 +950,7 @@ public class Painel : MonoBehaviour
             Adversario.Desfazer(t, r => { rival = r; if (Escalacao.PodeDesfazer) Escalacao.Desfazer(s => FimOnze(s + " " + r)); else FimOnze(r); });
         });
     }
-    void FimOnze(string s) { ocupado = false; onzeAPor = false; if (onzeSozinho) Avisar("TREINO VAZ: equipa para " + Escalacao.Jogo, s, 12f); status = s; Plugin.Log.LogInfo("[Treino] " + s); }
+    void FimOnze(string s) { ocupado = false; onzeAPor = false; if (onzeSozinho) Avisar("TREINO VAZ: equipa para " + Escalacao.Jogo, (Escalacao.Frase != "" ? Escalacao.Frase + ". " : "") + s, 12f); status = s; Plugin.Log.LogInfo("[Treino] " + s); }
 
     /// v1.27.0: custo real de cada sugestão, lido das folhas de proposta e de contrato do jogo. Não envia nada.
     void VerCompras()

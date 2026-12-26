@@ -1,0 +1,132 @@
+"""Plano de evolução (v1.29.0): quanto falta a cada jogador para o potencial, os minutos de que precisa e quem deve jogar contra quem.
+Só contas, sem ler o save (quem lê é o escalar.py).
+As metas de minutos, as fronteiras fácil/médio/forte e os limites de xG são escolhas de treinador, não foram medidos no motor."""
+import csv, os, statistics as st, datetime
+from pathlib import Path
+
+CASA = 3               # jogar em casa vale isto em habilidade média
+FACIL, FORTE = -4, 4   # adversário (média dos 11 melhores, já com o campo) menos o nosso onze disponível
+# quantos entram para ganhar minutos, quanto xG por jogo se aceita perder ao todo e quantos pontos de nível cada um pode ter a menos do que o titular
+REGRAS = {'FORTE': (0, 0, 0), 'MÉDIO': (2, .06, 15), 'FÁCIL': (4, .15, 25)}
+IDADE_MAX, FALTA_MIN = 24, 8
+MARGEM = 15            # o potencial tem de chegar pelo menos a isto abaixo dos nossos 11 melhores: os outros nunca vão jogar aqui
+META = ((18, .15), (21, .30), (24, .45))      # parte dos minutos do jogador mais usado que cada idade precisa
+DIAS_PARADO = 90       # sem subir durante isto = o plano não está a render
+
+
+def curva(todos):
+    """Parte do potencial que o jogador do meio já atingiu em cada idade, tirada dos clubes do próprio save."""
+    r = {}
+    for a in range(15, 36):
+        x = [p.ability.current/p.ability.potential for p in todos if p.age == a and p.ability.potential and 130 <= p.ability.potential <= 175 and (p.club_reputation or 0) >= 5500]
+        if len(x) > 20: r[a] = st.median(x)
+    return r
+
+
+def adversario(rivais, nosso, casa, clube=None):
+    """(FÁCIL, MÉDIO ou FORTE; média dos 11 melhores deles). Sem dados conta como FORTE: na dúvida jogam os melhores."""
+    ca = sorted((p.ability.current for p in rivais if p.ability.current and not (p.on_loan and p.team_club_uid not in (None, clube))), reverse=True)[:11]
+    if len(ca) < 11: return 'FORTE', None
+    m = sum(ca)/11; dif = m-nosso+(-CASA if casa else CASA)
+    return ('FORTE' if dif > FORTE else 'FÁCIL' if dif <= FACIL else 'MÉDIO'), m
+
+
+def meta(idade, ref):
+    return round(next((f for a, f in META if idade <= a), 0)*ref)
+
+
+def ler_historico(f, save, hoje):
+    """{uid: [(dia, habilidade)]}, só deste save e sem o que ficou "no futuro" se se voltou a um save antigo."""
+    r = {}
+    try:
+        with open(f, encoding='utf-8', newline='') as h:
+            for s, dia, uid, ca in csv.reader(h, delimiter=';'):
+                dia = datetime.date.fromisoformat(dia)
+                if s == save and dia < hoje: r.setdefault(int(uid), []).append((dia, int(ca)))
+    except (OSError, ValueError): pass
+    return r
+
+
+def gravar_historico(f, save, dia, jogadores):
+    """Uma fotografia por dia de save. Tira as deste save com data igual ou posterior."""
+    linhas = []
+    try:
+        with open(f, encoding='utf-8', newline='') as h: linhas = [x for x in csv.reader(h, delimiter=';') if len(x) == 4 and not (x[0] == save and x[1] >= dia.isoformat())]
+    except OSError: pass
+    linhas += [[save, dia.isoformat(), p.uid, p.ability.current] for p in jogadores]
+    t = Path(f).with_suffix('.tmp')
+    with open(t, 'w', encoding='utf-8', newline='') as h: csv.writer(h, delimiter=';').writerows(linhas)
+    os.replace(t, f)
+
+
+def ordens(f):
+    """{ficha: VENDER/EMPRESTAR/TIRAR} do último relatório do diretor."""
+    try: return {int(c[0]): c[1] for c in (l.split('\t') for l in Path(f).read_text(encoding='utf-8').splitlines()) if len(c) > 2}
+    except (OSError, ValueError): return {}
+
+
+def planos(d, historico, ordem):
+    """{uid: plano} de quem é do clube e ainda tem para onde crescer."""
+    ref = max((d['minutos'].get(p.uid, (0, 0))[0] for p in d['meus']), default=0); cv = d.get('curva') or {}; dia = d.get('save_de', d['hoje']); r = {}
+    onze = sorted((p.ability.current for p in d['meus']), reverse=True)[:11]; chao = sum(onze)/max(1, len(onze))-MARGEM; cedidos = d.get('cedidos', [])
+    for p in d['meus']+cedidos:
+        ca, pa = p.ability.current, p.ability.potential or 0
+        emprestado = p in cedidos
+        if not emprestado and (p.club_uid != d['clube'] or p.on_loan) or pa < chao or p.age is None or p.age > IDADE_MAX or pa-ca < FALTA_MIN: continue
+        m = d['minutos'].get(p.uid, (0, 0))[0]; outros = d.get('minutos_fora', {}).get(p.uid, 0); alvo = meta(p.age, ref); o = ordem.get(d['ficha'].get(p.uid))
+        conta = m+outros*(1 if emprestado else .5)      # um jogo no B ensina menos do que um no principal
+        normal = cv.get(p.age); dif = ca/pa-normal if normal else 0
+        velhas = [x for x in historico.get(p.uid, []) if (dia-x[0]).days >= DIAS_PARADO]; antes = max(velhas) if velhas else None
+        subiu = ca-antes[1] if antes else None
+        falta = max(0, 1-conta/alvo) if alvo else 0
+        prio = min(pa-ca, 40)/40*falta*(1 if p.age <= 21 else .85)*(.7+.3*(p.personality.professionalism or 10)/20)
+        if subiu is not None and subiu <= 0 and falta > 0: prio *= 1.25
+        if o == 'VENDER' or emprestado: prio = 0
+        r[p.uid] = dict(p=p, falta=pa-ca, dif=dif, minutos=m, outros=outros, meta=alvo, prio=min(1, prio), subiu=subiu, desde=antes[0] if antes else None, ordem=o, emprestado=emprestado)
+    return r
+
+
+def rodar(base, resolver, custo, candidatos, tipo):
+    """Põe jogadores do plano no onze, um a um, enquanto a perda de força couber no limite do adversário.
+    resolver(forçados) -> onze; custo(onze) -> xG por jogo perdido; candidatos = {índice: prioridade}."""
+    n, limite, _ = REGRAS[tipo]; onze, dentro = base, []
+    if custo(base) > limite: return base, []
+    while len(dentro) < n:
+        opc = []
+        for j, pr in candidatos.items():
+            if j in onze or pr <= 0: continue
+            novo = resolver(tuple(dentro)+(j,))
+            if novo and j in novo and all(x in novo for x in dentro) and custo(novo) <= limite: opc.append((pr/(max(0, custo(novo)-custo(onze))+.02), j, novo))
+        if not opc: break
+        _, j, onze = max(opc, key=lambda x: x[0]); dentro.append(j)
+    return onze, dentro
+
+
+def cabe(custo, tipo):
+    """custo = (xG perdido, pontos de nível a menos do que o titular)."""
+    _, xg, queda = REGRAS[tipo]; return custo[0] <= xg and custo[1] <= queda
+
+
+def destino(x, custos):
+    """O que fazer com ele. custos = um (xG, pontos) por cada posto onde ele joga, ou None se não tem lugar na tática."""
+    p = x['p']
+    if x['emprestado']: return f"emprestado a {p.team_club_name or p.club_name or 'outro clube'}, {x['outros']} min"
+    if x['ordem'] == 'VENDER': return 'o diretor quer vendê-lo, não gasto minutos com ele'
+    if x['subiu'] is not None and x['subiu'] <= 0 and x['prio'] == 0: return 'joga o suficiente e não sobe: rever o treino'
+    if x['prio'] == 0: return 'já joga o suficiente'
+    if x['ordem'] == 'EMPRESTAR': return 'emprestar, já está nas ordens do diretor'
+    if not custos: return 'sem lugar na tática: só cresce emprestado' if p.age >= 19 else 'continua nas camadas jovens, sem lugar na tática'
+    if any(cabe(c, 'MÉDIO') for c in custos): return 'onze contra fáceis e médios'
+    if any(cabe(c, 'FÁCIL') for c in custos): return 'onze contra fáceis, banco no resto'
+    return 'banco e camadas jovens' if p.age <= 18 else 'longe do onze: emprestar'
+
+
+def texto(planos_, custos, calendario):
+    """Linhas do painel. Título com # como no relatório do diretor."""
+    L = ['#PLANO DE EVOLUÇÃO', 'Quem tem mais a ganhar com minutos vem primeiro. Habilidade atual / potencial. O save não guarda os minutos do Sub-19.']
+    for u, x in sorted(planos_.items(), key=lambda z: (-z[1]['prio'], -z[1]['falta'])):
+        p = x['p']; r = 'atrasado para a idade' if x['dif'] < -.05 else 'adiantado para a idade' if x['dif'] > .05 else 'no ritmo da idade'
+        s = '' if x['subiu'] is None else f", {x['subiu']:+d} desde {x['desde']:%d/%m/%Y}"
+        L.append(f"  {p.name} ({p.age}) {p.ability.current}/{p.ability.potential}{s} | {r} | " + ('' if x['emprestado'] else f"{x['minutos']} min"+(f" +{x['outros']} noutra equipa" if x['outros'] else '')+f" de {x['meta']} | ")+f"{destino(x, custos.get(u))}")
+    if calendario: L += ['#PRÓXIMOS JOGOS']+['  '+c for c in calendario]
+    return L

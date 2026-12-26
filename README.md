@@ -10,7 +10,8 @@ Plugin para o Football Manager 27 que trata, em segundo plano, de parte do traba
 |---|---|
 | Treino | Escolhe foco, intensidade e função de cada jogador e monta a semana |
 | Conversas | Elogia ou critica o treino conforme as notas |
-| Onze | No dia do jogo escolhe onze e banco com a condição e as lesões do momento |
+| Onze | No dia do jogo escolhe onze e banco com a condição e as lesões do momento: os melhores contra os fortes, minutos para quem precisa de crescer contra os outros |
+| Evolução | Mostra quanto falta a cada jogador para o potencial, os minutos de que precisa e o que fazer com ele |
 | Adversário | Dá instruções de pressão, marcação e desarme aos jogadores rivais |
 | Diretor | Faz um relatório semanal: quem vender, emprestar, renovar ou contratar |
 | Propostas | Responde às propostas por jogadores do clube, com um mínimo por jogador |
@@ -21,6 +22,7 @@ O plugin nunca grava o jogo.
 
 - `*.cs`: o plugin (BepInEx, C#). `Plugin.cs` é a entrada; `Dados.cs` lê e escreve valores do jogo.
 - `escalacao/escalar.py`: calcula o onze a partir do save.
+- `escalacao/evolucao.py`: plano de evolução, força do adversário e limites da rotação.
 - `diretor/`: relatório semanal e ordens de venda e empréstimo.
 - `contratacoes/contratar.py`: procura reforços para a tática ativa.
 
@@ -51,6 +53,7 @@ dotnet run --project testes -c Release
 - Provado no jogo: respostas automáticas a propostas (uma venda aceite e recusas).
 - Provado no jogo: ler o custo real das compras (`compras`, só leitura). Por provar: a correção dos valores simbólicos (1.27.1).
 - Por provar no jogo: não recusar pedidos de informações por quem está para sair (1.26.0) e a escalação automática no dia do jogo com a ordem nova da 1.24.0.
+- Por provar no jogo: o plano de evolução e a rotação conforme o adversário (1.29.0). As metas de minutos e as fronteiras fácil/médio/forte são escolhas, não medidas.
 - Os pesos do nível de cada jogador são estimativas, não valores oficiais do jogo.
 
 ## O que não está neste repositório
