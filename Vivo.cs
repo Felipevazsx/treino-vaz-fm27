@@ -19,7 +19,8 @@ internal static class Vivo
     static readonly string[] Fixos = { "Condition", "Sharpness" };
     static readonly string[] Lesao = { "IsInjured", "InjuryExpectedReturnsNextFixtureString", "InjurySeverity" };
     static readonly string[] Suspenso = { "CurrentSuspensionsCount", "IsSuspended", "CurrentSuspensions" };
-    static readonly string[] Outros = { "PlayerStatusFlagsForTeam", "PlayerStatus", "Morale" };
+    const string Sinais = "PlayerStatusFlagsForTeam", Entrave = "TacticsUnavailabilityStatus";      // -1 = pode entrar na tática
+    static readonly string[] Outros = { Sinais, Entrave, "Morale" };
     static List<string> uteis;      // os campos a que o jogo responde, vistos no primeiro jogador
     static string Ficheiro => Path.Combine(Plugin.Pasta, "escalacao-vivo.txt");
 
@@ -68,7 +69,7 @@ internal static class Vivo
                     var u = todos.Where(c => r.Any(x => x[c] != null && !x[c].IsNull)).ToList();
                     Plugin.Log.LogInfo("[Treino] ao vivo, campos: " + string.Join("; ", todos.Select(c => c + "=" + string.Join(",", r.Select(x => Curto(x[c]))))));
                     if (!Fixos.All(u.Contains)) { fim(false); return; }
-                    uteis = u.Where(c => c is "Condition" or "Sharpness" or "IsInjured" or "CurrentSuspensionsCount" or "IsSuspended").ToList();
+                    uteis = u.Where(c => c is "Condition" or "Sharpness" or "IsInjured" or "CurrentSuspensionsCount" or "IsSuspended" or Sinais or Entrave).ToList();
                     Blocos();
                 });
 
@@ -97,6 +98,10 @@ internal static class Vivo
                             {
                                 TypedValue C(string n) => r[k].TryGetValue(n, out var x) ? x : null;
                                 string s1 = Simnao(C("CurrentSuspensionsCount")), s2 = Simnao(C("IsSuspended"));
+                                // o jogo não responde a esses dois: vale o sinal que ele mostra ao lado do nome. Sem sinal fica "?" e decide o save
+                                string sinais = Linhas(C(Sinais)).Aggregate("", (a, x) => a + " | " + Descrever(x)), ent = Texto(C(Entrave));
+                                if (System.Text.RegularExpressions.Regex.IsMatch(sinais, "suspens|castig", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) s1 = "1";
+                                if (ent != null && ent != "-1") Plugin.Log.LogInfo($"[Treino] ao vivo: ficha {parte[k].Id} com entrave {ent}{(sinais.Length > 300 ? sinais.Substring(0, 300) : sinais)}");
                                 linhas.Add(string.Join("\t", parte[k].Id, Num(C("Condition")), Num(C("Sharpness")), Simnao(C("IsInjured")), s1 == "1" || s2 == "1" ? "1" : s1 == "?" ? s2 : s1));
                             }
                             Um(i + 12);
@@ -105,6 +110,56 @@ internal static class Vivo
                 }
             });
         });
+    }
+
+    /// Comando "explorar": em cada caminho de explorar.txt segue as listas ("A.B[].C") e lê TODAS as propriedades da referência encontrada. Só leitura.
+    public static void Explorar(Action<string> fim)
+    {
+        string f = Path.Combine(Plugin.Pasta, "explorar.txt"), sai = Path.Combine(Plugin.Pasta, "explorar-lido.txt");
+        var pedidos = File.Exists(f) ? File.ReadAllLines(f).Select(x => x.Trim()).Where(x => x.Length > 0).ToList() : new List<string>();
+        var s = new StringBuilder(); Proximo(0);
+        void Proximo(int i)
+        {
+            if (i >= pedidos.Count) { File.WriteAllText(sai, s.ToString(), new UTF8Encoding(false)); fim($"Explorar: {pedidos.Count} caminhos"); return; }
+            var partes = pedidos[i].Split(new[] { "[]" }, StringSplitOptions.None);
+            Descer(partes[0], 1);
+            void Descer(string cam, int n) => LerTodos(new[] { cam }, v =>
+            {
+                var x = Pegar(v, cam);
+                if (n >= partes.Length) { Tudo(pedidos[i], new List<TypedValue> { x }, () => Proximo(i + 1)); return; }
+                var l = Linhas(x); s.AppendLine($"== {cam}: {l.Count} itens");
+                if (partes.Skip(n).All(string.IsNullOrEmpty)) { Tudo(pedidos[i], l.Take(4).ToList(), () => Proximo(i + 1)); return; }
+                if (l.Count == 0) { Proximo(i + 1); return; }
+                string e = NovoEscopo() + ".item"; Segurar(e, l[0]); Descer(e + partes[n], n + 1);
+            }, 4f);
+        }
+        void Tudo(string nome, List<TypedValue> refs, Action depois)
+        {
+            if (refs.Count == 0) { depois(); return; }
+            var r = refs[0].IsNull ? null : refs[0].Get()?.TryCast<SI.Interop.InteropReference>();
+            s.AppendLine($"== {nome}: {Curto(refs[0])} ids[{Ids(r)}]");
+            if (r == null) { s.AppendLine(refs[0] == null ? "∅" : Descrever(refs[0])); Tudo(nome, refs.Skip(1).ToList(), depois); return; }
+            var ps = new Il2CppSystem.Collections.Generic.List<PropertyID>(); try { r.GetProperties(ps); } catch (Exception ex) { s.AppendLine(ex.Message); }
+            var nomes = new List<string>(); for (int i = 0; i < ps.Count; i++) { string t = ps[i].ToString(); nomes.Add(t.Split(':')[0]); }
+            string e = NovoEscopo() + ".item"; Segurar(e, refs[0]);
+            LerTodos(nomes.Select(n => e + "." + n).ToList(), v =>
+            {
+                foreach (var n in nomes)
+                {
+                    var x = Pegar(v, e + "." + n); var ri = x == null || x.IsNull ? null : x.Get()?.TryCast<SI.Interop.InteropReference>();
+                    string d = x == null || x.IsNull ? "∅" : Descrever(x); if (d.Length > 600) d = d.Substring(0, 600) + "…";
+                    s.AppendLine($"  {n}\t{d}{(ri == null ? "" : " ids[" + Ids(ri) + "]")}{string.Concat(Linhas(x).Take(3).Select(y => " item[" + Ids(y.IsNull ? null : y.Get()?.TryCast<SI.Interop.InteropReference>()) + "]"))}");
+                }
+                Tudo(nome, refs.Skip(1).ToList(), depois);
+            }, 5f);
+        }
+    }
+
+    static string Ids(SI.Interop.InteropReference r)
+    {
+        var l = r?.m_id; var o = new List<string>();
+        for (int i = 0; l != null && i < l.Count; i++) o.Add($"{l[i].ID}={l[i].Value}");
+        return string.Join(", ", o);
     }
 
     static string Curto(TypedValue v) { string s = v == null || v.IsNull ? "∅" : Descrever(v); return s.Length > 160 ? s.Substring(0, 160) + "…" : s; }

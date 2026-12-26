@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.20.0 (26/12/2026)
+
+**Explorador de dados do jogo.** Comando de diagnóstico, só de leitura, que segue listas e mostra as propriedades de cada referência.
+
 ## 1.19.0 (26/12/2026)
 
 **Escalar no dia do jogo sem gravar.** O onze usa o estado de hoje lido do jogo. A gravação automática foi retirada: o plugin nunca grava a carreira.
