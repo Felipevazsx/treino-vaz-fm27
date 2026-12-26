@@ -96,6 +96,13 @@ namespace TreinoVaz
             Ver(Leitura.Defeito("Ana", bons) == null, "leitura completa é aceite");
             Ver(Leitura.Defeito("?", bons) != null && Leitura.Defeito("Ana", new List<int>()) != null, "sem nome ou sem atributos é recusada");
             Ver(Leitura.Defeito("Ana", bons.Skip(1).Append(0).ToList()) != null, "um atributo a zero é recusado");
+            Ver(Fisio.Corrige(true, 3, 2, 10001, 0) && Fisio.Corrige(true, 2, 1, 10000, 1), "fisio recusa Dupla ou Normal acabadas de pôr: desce logo");
+            Ver(!Fisio.Corrige(false, 3, 2, 10001, 0), "não mexe no que o plugin não mudou neste ciclo");
+            Ver(!Fisio.Corrige(true, 3, 2, null, 0) && !Fisio.Corrige(true, 1, 2, 10001, 0) && !Fisio.Corrige(true, 4, 2, 10001, 0), "sem pedido do fisio, a subir ou em repouso médico não mexe");
+            Ver(!Fisio.Corrige(true, 2, 1, 10000, 2), "no máximo duas descidas por jogador, para a verificação acabar");
+            Afinador.CorrigirFotos(740311, new Dictionary<long, string> { [1] = "Meia Intensidade" });
+            var ft = L("evolucao.csv").Select(l => l.Split(';')).ToList();
+            Ver(ft.Count == 5 && ft.Count(x => x[9] == "Meia Intensidade") == 1 && ft.Single(x => x[9] == "Meia Intensidade") is var u && u[0] == "740311" && u[1] == "1", "a fotografia corrigida é só a desse jogador nesse dia");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 
             Directory.Delete(Plugin.Pasta, true);

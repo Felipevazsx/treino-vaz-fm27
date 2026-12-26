@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.25.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.25.1")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -236,6 +236,22 @@ public class Painel : MonoBehaviour
     int ultimaDataVista, ultimoCiclo;
     string ArqAuto => Carreira.Arq("auto-estado.txt");
     int semCarreira;
+    // v1.25.1: intensidades que o fisio recusou na releitura e foram logo baixadas (id → intensidade final)
+    readonly Dictionary<long, string> corrigidos = new(); readonly Dictionary<long, int> vezesCorrigido = new(); int corrigidosAgora;
+
+    void OuvirFisio(Jogador j, Plano p)
+    {
+        if (!p.Intensidade.HasValue || j.PessoaId == 0) return;
+        int atual = j.Intensidades.FindIndex(x => Regras.Igual(x.Nome, j.IntensidadeAtual)), alvo = j.Intensidades.FindIndex(x => Regras.Igual(x.Nome, p.Intensidade.Value.Nome));
+        vezesCorrigido.TryGetValue(j.PessoaId, out int vezes);
+        if (atual < 0 || !Fisio.Corrige(Auditor.Esperava(j.Nome, j.Intensidades[atual].Nome), atual, alvo, j.RecomendacaoIntensidade, vezes)) return;
+        if (Escritor.Aplicar(new Plano { J = j, Intensidade = p.Intensidade, MotivoIntensidade = p.MotivoIntensidade }) == 0) return;
+        vezesCorrigido[j.PessoaId] = vezes + 1; corrigidos[j.PessoaId] = p.Intensidade.Value.Nome; corrigidosAgora++;
+        MemoriaDias.Marcar(j, "intens");
+        Auditor.Substituir(j.Nome, j.Intensidades[atual].Nome, p.Intensidade.Value.Nome);
+        relatorioGuardado.Add($"  {j.Nome}: {j.IntensidadeAtual} → {p.Intensidade.Value.Nome} logo a seguir ({p.MotivoIntensidade})");
+        Auditor.Alertas.Add($"[INFO] {j.Nome}: o fisio não aceitou {j.IntensidadeAtual}; ficou em {p.Intensidade.Value.Nome} no mesmo dia");
+    }
 
     void Automatico()
     {
@@ -420,7 +436,8 @@ public class Painel : MonoBehaviour
     {
         if (!Carreira.Aberta) { cicloAuto = false; emCiclo = false; Fim("Ainda não sei que carreira é esta: espera uns segundos com o save aberto e tenta outra vez."); return; }
         inicioRodar = Time.unscaledTime;
-        if (!verificando) { mudados.Clear(); verificarTudo = false; segundaVerificacao = false; inicioCiclo = inicioRodar; }
+        corrigidosAgora = 0;
+        if (!verificando) { corrigidos.Clear(); vezesCorrigido.Clear(); mudados.Clear(); verificarTudo = false; segundaVerificacao = false; inicioCiclo = inicioRodar; }
         Leitor.SemConversas = verificando || soSemana;
         Plugin.Log.LogInfo($"[Treino] Rodar aplicar={aplicar}");
         ocupado = true; relatorio.Clear();
@@ -495,10 +512,17 @@ public class Painel : MonoBehaviour
                     if (verificando)
                     {
                         // o jogo às vezes demora a mostrar a mudança: relê uma vez antes de dizer que não pegou
+                        // v1.25.1: baixou alguém a pedido do fisio → relê para confirmar (cada jogador no máximo 2 vezes, por isso acaba)
+                        if (corrigidosAgora > 0) { status = "[verificação] a confirmar o que o fisio pediu..."; Dados.Depois(3f, () => Rodar(aplicar: false)); return; }
                         if (!segundaVerificacao && Auditor.Faltam(pendentes) > 0)
                         { segundaVerificacao = true; status = "[verificação] a confirmar outra vez..."; Dados.Depois(3f, () => Rodar(aplicar: false)); return; }
                         verificando = false;
                         Auditor.Verificacao(pendentes);
+                        if (corrigidos.Count > 0)
+                        {
+                            relatorioGuardado.Add($"FISIO: {corrigidos.Count} jogadores baixados no mesmo dia, sem esperar pelo próximo ciclo.");
+                            try { MemoriaDias.Salvar(); if (Plugin.Cfg.Afinar) Afinador.CorrigirFotos(Memoria.Hoje, corrigidos); } catch (Exception ex) { Plugin.Log.LogWarning("[Treino] fisio: " + ex.Message); }
+                        }
                         relatorioGuardado.Add($"TEMPO: verificação {Time.unscaledTime - inicioRodar:0} s; ciclo inteiro {Time.unscaledTime - inicioCiclo:0} s.");
                         Plugin.Log.LogInfo("[Treino] " + relatorioGuardado[^1]);
                         if (!soSemana) Auditor.Escrever(cicloAuto ? "ciclo automático" : "aplicar", true);   // só-semana não apaga a auditoria dos jogadores
@@ -566,6 +590,7 @@ public class Painel : MonoBehaviour
                         }
                         total++;
                         var p = Regras.Decidir(j, Plugin.Cfg, lugares);
+                        if (verificando) OuvirFisio(j, p);
                         var partes = new List<string>();
                         if (p.Intensidade.HasValue) partes.Add($"intensidade {j.IntensidadeAtual} → {p.Intensidade.Value.Nome} ({p.MotivoIntensidade})");
                         if (p.FuncaoComBola != null) partes.Add($"com bola {Vazio(j.FuncaoTreino)} → {p.FuncaoComBola} ({p.MotivoFuncao})");

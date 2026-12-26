@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.25.1 (26/12/2026)
+
+**Ouvir o fisioterapeuta no mesmo dia.** O fisioterapeuta só recusa uma intensidade depois de ela ser posta. O plugin via a recusa na releitura, mas só baixava o jogador no ciclo seguinte: em 18/12/2027 foram 11 jogadores uma semana na intensidade errada. Agora baixa-os logo na verificação, no máximo duas vezes por jogador, e volta a reler para confirmar. A fotografia do dia passa a guardar a intensidade final, para a aprendizagem não contar como Dupla quem treinou em Normal. Ainda por ver no jogo.
+
 ## 1.25.0 (26/12/2026)
 
 **Memória por carreira e aprendizagem que volta a andar.** Todas as carreiras usavam os mesmos ficheiros: um teste começado em 2030 numa delas ficou à espera de 2030 na outra, que ia em 2027, e a aprendizagem parou. Agora cada carreira (clube e treinador) tem a sua pasta, e os dados antigos são copiados só para a carreira a que pertencem. Se o save voltar atrás, o que foi escrito depois dessa data é retirado, com cópia guardada. Um teste marcado para o futuro é anulado e o valor antigo volta. Jogadores mal lidos (sem nome ou sem atributos) não recebem decisões nem entram nas contas: um ciclo chegou a medir +602 atributos por mês por causa disso. Inclui os primeiros testes automáticos. Ainda por ver no jogo.

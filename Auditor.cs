@@ -16,6 +16,13 @@ internal static class Auditor
     public static readonly List<string> QuerMudarDeNovo = new();
     public static readonly List<string> NaoPegou = new();
 
+    /// v1.25.1: a mudança esperada passa a ser a que o fisio aceitou; a releitura seguinte confirma-a como qualquer outra.
+    public static bool Esperava(string nome, string intensidade) => Esperado.Contains((nome, "intensidade " + intensidade));
+    public static void Substituir(string nome, string antes, string depois)
+    {
+        int i = Esperado.IndexOf((nome, "intensidade " + antes)); if (i >= 0) Esperado[i] = (nome, "intensidade " + depois);
+    }
+
     public static void Comecar() { Fichas.Clear(); Alertas.Clear(); ids.Clear(); }
 
     static string N(double? v, string f = "0.00") => v.HasValue ? v.Value.ToString(f) : "—";

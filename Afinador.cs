@@ -139,6 +139,20 @@ internal static class Afinador
         static int pares0<T>(List<T> x) => x.Count;
     }
 
+    /// v1.25.1: o fisio recusou a intensidade logo a seguir; a fotografia do dia tem de dizer a que o jogador vai mesmo treinar.
+    public static void CorrigirFotos(int dia, IReadOnlyDictionary<long, string> intensidades)
+    {
+        if (intensidades.Count == 0 || !File.Exists(ArqFotos)) return;
+        var l = File.ReadAllLines(ArqFotos, Encoding.UTF8); bool mudou = false;
+        for (int i = 1; i < l.Length; i++)
+        {
+            var c = l[i].Split(';');
+            if (c.Length < 12 || c[0] != dia.ToString() || !long.TryParse(c[1], out var id) || !intensidades.TryGetValue(id, out var nova)) continue;
+            c[9] = nova; l[i] = string.Join(";", c); mudou = true;
+        }
+        if (mudou) File.WriteAllLines(ArqFotos, l, new UTF8Encoding(false));
+    }
+
     static double Media(IEnumerable<double> x) { var l = x.ToList(); return l.Count == 0 ? double.NaN : l.Average(); }
 
     static void AprenderFocos(List<(string Foco, double Ganho)> pares, double geral)
