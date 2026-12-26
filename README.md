@@ -38,8 +38,8 @@ Os scripts Python usam a biblioteca `fmsave` e módulos do FM27 Tactics Lab, que
 
 ## O que está provado e o que não está
 
-- Provado no jogo: treino, conversas, onze e banco, instruções ao adversário, pôr e tirar jogadores da lista de venda.
-- Por provar no jogo: respostas automáticas a propostas, lista de empréstimos e a troca rápida de jogadores da 1.24.0.
+- Provado no jogo: treino, conversas, onze e banco, instruções ao adversário, pôr e tirar jogadores da lista de venda, pôr na lista de empréstimos e a troca rápida (onze e banco em 2,1 segundos).
+- Por provar no jogo: respostas automáticas a propostas e a escalação automática no dia do jogo com a ordem nova da 1.24.0.
 - Os pesos do nível de cada jogador são estimativas, não valores oficiais do jogo.
 
 ## O que não está neste repositório
