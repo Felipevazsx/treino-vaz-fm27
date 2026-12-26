@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.17.0 (26/12/2026)
+
+**Onze sem botão.** Põe o onze sozinho, uma vez por dia de jogo. Nunca mexe durante uma partida ou enquanto o jogo processa.
+
 ## 1.16.0 (26/12/2026)
 
 **Relatório semanal do diretor.** Avalia o plantel inteiro uma vez por semana de jogo: quem vender, emprestar, renovar ou usar mais. Só mostra, não mexe em nada.

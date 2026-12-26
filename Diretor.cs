@@ -12,7 +12,7 @@ internal static class Diretor
 {
     public static string Script = @"C:\FM27\FM27-Treino-Vaz\diretor\semanal.py";
     public static string Data, Aviso = "";
-    public static readonly List<(string Titulo, List<string> Linhas)> Abas = new();
+    public static readonly List<string> Linhas = new();
     const int Largura = 150;        // letras que cabem numa linha do painel
 
     public static void Ler()
@@ -22,14 +22,17 @@ internal static class Diretor
             string f = Path.Combine(Plugin.Pasta, "diretor-painel.txt");
             if (!File.Exists(f)) { Data = ""; return; }
             var l = File.ReadAllLines(f, Encoding.UTF8);
-            Abas.Clear(); Data = l.Length > 0 ? l[0].Trim() : "";
+            Linhas.Clear(); Data = l.Length > 0 ? l[0].Trim() : "";
             foreach (var x in l.Skip(1))
             {
-                if (x.StartsWith("#")) Abas.Add((x.Substring(1), new List<string>()));
-                else if (Abas.Count > 0) Partir(x, Abas[^1].Linhas);
+                if (x.StartsWith("#")) { if (Linhas.Count > 0) Linhas.Add(""); Linhas.Add("=== " + x.Substring(1) + " ==="); }
+                else Partir(x, Linhas);
             }
+            if (Linhas.Count > 0) Linhas.Insert(0, "DIRETOR, save de " + Data);
+            string a = Path.Combine(Plugin.Pasta, "diretor-aviso.txt");
+            Aviso = File.Exists(a) ? File.ReadAllText(a, Encoding.UTF8).Trim() : "";
         }
-        catch (Exception e) { Aviso = "Diretor: " + e.Message; Plugin.Log.LogWarning("[Treino] diretor: " + e.Message); }
+        catch (Exception e) { Plugin.Log.LogWarning("[Treino] diretor: " + e.Message); }
     }
 
     static void Partir(string s, List<string> saida)

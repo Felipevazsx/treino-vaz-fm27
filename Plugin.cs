@@ -29,14 +29,14 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.16.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.17.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
     internal static Config Cfg = new();
     internal static string Pasta;
 
-    internal static bool AnteciparOnze = true, InstruirRival = true;
+    internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true;
     internal static int DiasDiretor = 7;
     public override void Load()
     {
@@ -48,7 +48,8 @@ public class Plugin : BasePlugin
         Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
         InstruirRival = Config.Bind("Escalacao", "InstrucoesAoAdversario", true, "v1.15.0: depois de pôr o onze, dá também as instruções ao adversário (só preenche as caixas vazias).").Value;
         AnteciparOnze = Config.Bind("Escalacao", "AnteciparOnze", true, "v1.14.0: calcula o onze em segundo plano sempre que o jogo grava, para o botão ser quase imediato.").Value;
-        DiasDiretor = Config.Bind("Diretor", "IntervaloDias", 7, "v1.16.0: dias de jogo entre relatórios do diretor (corre em segundo plano quando gravas; 0 = só pelo botão).").Value;
+        EscalarSozinho = Config.Bind("Escalacao", "EscalarSozinho", true, "v1.17.0: quando o jogo grava, põe sozinho o onze, o banco e as instruções ao adversário (uma vez por dia de jogo; nunca durante uma partida).").Value;
+        DiasDiretor = Config.Bind("Diretor", "IntervaloDias", 7, "v1.16.0: dias de jogo entre relatórios do diretor (corre em segundo plano quando gravas; 0 = desligado).").Value;
         Diretor.Script = Config.Bind("Diretor", "Script", Diretor.Script, "v1.16.0: script que lê o save e escreve o relatório do diretor e da equipa técnica.").Value;
         Escalacao.Script = Config.Bind("Escalacao", "Script", Escalacao.Script, "v1.12.0: script que lê o último save e sugere o onze e o banco.").Value;
         Cfg.IdadeMaxDupla = Config.Bind("Intensidade", "IdadeMaximaDupla", 23, "Até esta idade, com risco baixo e boa condição, treina em Dupla Intensidade.").Value;
@@ -126,7 +127,7 @@ public class Painel : MonoBehaviour
                         Contratacoes.LerTopo();
                         if (int.TryParse(cmd.Substring(5).Trim(), out int nf) && nf >= 1 && nf <= Contratacoes.Topo.Count) AbrirFicha(Contratacoes.Topo[nf - 1]);
                     }
-                    else if (cmd.StartsWith("diretor")) { if (cmd.Contains("ler")) RodarDiretor(); else AbrirDiretor(); }
+                    else if (cmd.StartsWith("diretor")) RodarDiretor();
                     else if (cmd.StartsWith("escal")) Escalar();
                     else if (cmd.StartsWith("ponze")) PorOnze();        // põe o último onze calculado, sem reler o save
                     else if (cmd.StartsWith("adversario")) InstruirAdversario(cmd.Contains("ler"));
@@ -169,7 +170,8 @@ public class Painel : MonoBehaviour
     bool trabalhando;            // execução que mexe no jogo (aplicar + verificação)
     float pct; string fase = "";
     int equipaAtual, equipasTotal = 1, conversasFeitas, conversasTotal;
-    string resumoFinal = "";
+    string resumoFinal = "", tituloAviso = "", textoAviso = ""; float avisoAte;
+    void Avisar(string titulo, string texto, float segundos) { tituloAviso = titulo; textoAviso = texto ?? ""; avisoAte = Time.unscaledTime + segundos; }
 
     float ultimoProgresso; int ultimoN = -1;
     void Progresso(string f, float p) { fase = f; pct = Math.Clamp(p, pct, 100f); ultimoProgresso = Time.unscaledTime; }
@@ -189,6 +191,7 @@ public class Painel : MonoBehaviour
             linha2 = fase; barra = pct;
         }
         else if (t < fimAvisoAte) { titulo = "TREINO VAZ terminou — podes jogar à vontade"; linha2 = resumoFinal; barra = 100; }
+        else if (t < avisoAte && !aberto) { titulo = tituloAviso; linha2 = textoAviso; barra = -1; }
         else return;
 
         float w = Math.Min(760, Screen.width - 40), h = barra >= 0 ? 92 : 70, x = (Screen.width - w) / 2, y = 12;
@@ -339,13 +342,11 @@ public class Painel : MonoBehaviour
         GUI.enabled = antes;
         if (Entrada.Botao(new Rect(cx + cw - 100, cy, 100, 36), "Simular")) Rodar(aplicar: false);
         cy += 42;
-        if (Entrada.Botao(new Rect(cx, cy, 110, 28), "Diagnostico")) Diagnostico();
-        GUI.enabled = true;
-        if (Entrada.Botao(new Rect(cx + 118, cy, 124, 28), "DIRETOR")) AbrirDiretor();
+        if (Entrada.Botao(new Rect(cx, cy, 240, 28), "Diagnostico (para o Claude)")) Diagnostico();
         GUI.enabled = !Contratacoes.ARodar;
         if (Entrada.Botao(new Rect(cx + 400, cy, 150, 28), Contratacoes.ARodar ? "A ler o save..." : "Atualizar sugestoes")) Contratar();
         GUI.enabled = true;
-        if (Entrada.Botao(new Rect(cx + 560, cy, 130, 28), verTopo && !verOnze && !verDiretor ? "Ver relatorio" : "Ver contratacoes")) { verTopo = verOnze || verDiretor || !verTopo; verOnze = false; verDiretor = false; if (verTopo) Contratacoes.LerTopo(); }
+        if (Entrada.Botao(new Rect(cx + 560, cy, 130, 28), verTopo && !verOnze ? "Ver relatorio" : "Ver contratacoes")) { verTopo = verOnze || !verTopo; verOnze = false; if (verTopo) Contratacoes.LerTopo(); }
         GUI.enabled = !ocupado && (!Contratacoes.ARodar || Escalacao.ACalcular);
         if (Entrada.Botao(new Rect(cx + 700, cy, 150, 28), "ESCALAR ONZE")) Escalar();
         GUI.enabled = true;
@@ -354,7 +355,6 @@ public class Painel : MonoBehaviour
         var rectFechar = new Rect(cx + cw - 90, cy, 90, 28);
         if (Entrada.Botao(rectFechar, "Fechar")) aberto = false;
         cy += 36;
-        if (verDiretor) { DesenharDiretor(cx, cy, cw, y + h - cy - 8); return; }
         if (verOnze) { DesenharOnze(cx, cy, cw, y + h - cy - 8); return; }
         if (verTopo) { DesenharTopo(cx, cy, cw, y + h - cy - 8); return; }
         // relatório com setas em vez de barra de rolagem
@@ -622,8 +622,9 @@ public class Painel : MonoBehaviour
     /// v1.10.2: o painel abre sempre nas indicações de jogadores; o relatório do treino fica a um clique ("Ver relatorio").
     void Abrir()
     {
-        aberto = true; verTopo = true; verOnze = false; verDiretor = false; copiado = "";
+        aberto = true; verTopo = true; verOnze = false; copiado = "";
         try { Contratacoes.LerTopo(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] lista de jogadores: " + e.Message); }
+        if (relatorio.Count == 0) { Diretor.Ler(); MostrarDiretor(); }      // "Ver relatorio" mostra a última análise do diretor
         Plugin.Log.LogInfo($"[Treino] painel aberto: {Contratacoes.Topo.Count} jogadores na lista");
     }
 
@@ -690,7 +691,7 @@ public class Painel : MonoBehaviour
     void Escalar()
     {
         try { Escalacao.Ler(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] onze: " + e.Message); }
-        verOnze = true; verDiretor = false; aberto = true;
+        verOnze = true; aberto = true; onzeSozinho = false;
         if (Escalacao.ACalcular) { porNoFim = true; status = "Onze: a acabar de ler o save, ponho a equipa assim que terminar..."; return; }
         if (Contratacoes.ARodar) { status = "Onze: espera que as contratações acabem de ler o save e clica outra vez."; return; }
         long save = Escalacao.SaveMaisRecente();
@@ -710,10 +711,29 @@ public class Painel : MonoBehaviour
         if (por) status = "Onze: a ler o último save gravado (cerca de 30 segundos)...";
         Escalacao.Calcular(erro =>
         {
-            if (!porNoFim) return;      // leitura antecipada: não mexe na equipa nem no que está escrito no painel
+            if (!porNoFim) { if (erro == null && Plugin.EscalarSozinho) PorSozinho(); return; }
             porNoFim = false; status = erro ?? "Onze calculado, a pôr na tática...";
             if (erro == null) PorOnze();
         });
+    }
+
+    // ---------------- v1.17.0: onze sem botão ----------------
+    string diaEscalado = ""; bool onzeSozinho;
+
+    /// Uma vez por dia de jogo: o que mudares à mão (ou desfizeres) nesse dia fica como o deixaste.
+    void PorSozinho(int vez = 0)
+    {
+        if (!Plugin.EscalarSozinho || Escalacao.Data == diaEscalado) return;
+        if (ocupado || emCiclo) { if (vez < 90) Dados.Depois(2f, () => PorSozinho(vez + 1)); return; }
+        string impede = Partida.Impede();
+        if (impede != null)
+        {
+            Plugin.Log.LogInfo("[Treino] onze sozinho: não mexi, " + impede);
+            if (vez < 10) Dados.Depois(3f, () => PorSozinho(Math.Max(vez, 0) + 1));      // o jogo pode estar só a processar
+            return;
+        }
+        diaEscalado = Escalacao.Data; onzeSozinho = true;
+        PorOnze();
     }
 
     /// v1.14.0: assim que gravas, calcula o onze em segundo plano. O botão depois só tem de o pôr na tática.
@@ -731,7 +751,7 @@ public class Painel : MonoBehaviour
     }
 
     // ---------------- v1.16.0: diretor ----------------
-    bool verDiretor; int abaDiretor, linhaDiretor; long diretorSave;
+    long diretorSave;
 
     /// Uma vez por semana de jogo, depois de o onze estar lido, faz o relatório do diretor sem interromper nada.
     void DiretorSemanal(long save)
@@ -742,50 +762,24 @@ public class Painel : MonoBehaviour
         if (Diretor.Vence(Escalacao.Data, Plugin.DiasDiretor)) RodarDiretor();
     }
 
+    void MostrarDiretor() { relatorio.Clear(); relatorio.AddRange(Diretor.Linhas); topo = 0; }
+
     void RodarDiretor()
     {
         if (Contratacoes.DiretorARodar) return;
         Plugin.Log.LogInfo("[Treino] diretor: a ler o save");
-        Diretor.Aviso = "";
         Contratacoes.Executar(Diretor.Script, "diretor.txt", (linhas, erro) =>
         {
-            if (erro == null) { Diretor.Ler(); linhaDiretor = 0; } else Diretor.Aviso = erro.Replace("Contratações: ", "Diretor: ");
-            Plugin.Log.LogInfo("[Treino] diretor: " + (erro ?? $"relatório de {Diretor.Data} pronto, {Diretor.Abas.Count} separadores"));
+            if (erro == null)
+            {
+                Diretor.Ler();
+                if (!ocupado) MostrarDiretor();
+                Avisar("DIRETOR: análise da semana pronta", Diretor.Aviso, 15f);
+                // a lista de contratações também fica em dia, sem abrir nada
+                Contratacoes.Rodar((_, e2) => { if (e2 == null) Contratacoes.LerTopo(); Plugin.Log.LogInfo("[Treino] contratações em segundo plano: " + (e2 ?? "atualizadas")); });
+            }
+            Plugin.Log.LogInfo("[Treino] diretor: " + (erro ?? $"relatório de {Diretor.Data} pronto, {Diretor.Linhas.Count} linhas"));
         }, true);
-    }
-
-    void AbrirDiretor()
-    {
-        Diretor.Ler(); verDiretor = true; linhaDiretor = 0; aberto = true;
-        if (Diretor.Abas.Count == 0) RodarDiretor();
-    }
-
-    void DesenharDiretor(float x, float y, float w, float h)
-    {
-        float bx = x;
-        for (int i = 0; i < Diretor.Abas.Count; i++)
-        {
-            string t = Diretor.Abas[i].Titulo; float bw = 30 + t.Length * 8;
-            if (Entrada.Botao(new Rect(bx, y, bw, 26), i == abaDiretor ? "> " + t : t)) { abaDiretor = i; linhaDiretor = 0; }
-            bx += bw + 8;
-        }
-        GUI.enabled = !Contratacoes.DiretorARodar;
-        if (Entrada.Botao(new Rect(x + w - 150, y, 150, 26), Contratacoes.DiretorARodar ? "A ler o save..." : "Atualizar agora")) RodarDiretor();
-        GUI.enabled = true;
-        y += 30; h -= 30;
-        GUI.Label(new Rect(x, y, w, 22), Diretor.Aviso.Length > 0 ? Diretor.Aviso : Diretor.Abas.Count == 0 ? "Ainda sem relatório: grava o jogo e espera cerca de um minuto." : $"Save de {Diretor.Data}. Novo relatório a cada {Plugin.DiasDiretor} dias de jogo, quando gravas. Nada é vendido nem comprado por aqui.");
-        y += 24; h -= 24;
-        if (Diretor.Abas.Count == 0) return;
-        abaDiretor = Math.Clamp(abaDiretor, 0, Diretor.Abas.Count - 1);
-        var l = Diretor.Abas[abaDiretor].Linhas;
-        int cabem = Math.Max(1, (int)((h - 32) / 20));
-        linhaDiretor = Math.Clamp(linhaDiretor, 0, Math.Max(0, l.Count - cabem));
-        for (int i = 0; i < cabem && linhaDiretor + i < l.Count; i++) GUI.Label(new Rect(x, y + i * 20, w, 22), l[linhaDiretor + i]);
-        if (l.Count <= cabem) return;
-        float by = y + h - 28;
-        if (Entrada.Botao(new Rect(x, by, 60, 26), "^")) linhaDiretor -= cabem;
-        if (Entrada.Botao(new Rect(x + 66, by, 60, 26), "v")) linhaDiretor += cabem;
-        GUI.Label(new Rect(x + 136, by + 4, 300, 22), $"linhas {linhaDiretor + 1}-{Math.Min(l.Count, linhaDiretor + cabem)} de {l.Count}");
     }
 
     /// Se um ciclo de treino estiver a correr, espera que acabe (até 3 minutos) para não misturar as duas coisas.
@@ -831,7 +825,7 @@ public class Painel : MonoBehaviour
             Adversario.Desfazer(t, r => { rival = r; if (Escalacao.PodeDesfazer) Escalacao.Desfazer(s => FimOnze(s + " " + r)); else FimOnze(r); });
         });
     }
-    void FimOnze(string s) { ocupado = false; status = s; Plugin.Log.LogInfo("[Treino] " + s); }
+    void FimOnze(string s) { ocupado = false; if (onzeSozinho) Avisar("TREINO VAZ: equipa para " + Escalacao.Jogo, s, 12f); status = s; Plugin.Log.LogInfo("[Treino] " + s); }
 
     /// Abre a ficha e fecha o painel para ela se ver. Se não der, deixa o nome copiado e diz porquê.
     void AbrirFicha(Contratacoes.Sugestao s)
@@ -856,7 +850,7 @@ public class Painel : MonoBehaviour
         Contratacoes.Rodar((linhas, erro) =>
         {
             if (!ocupado) { relatorio.Clear(); relatorio.AddRange(linhas); topo = 0; }
-            if (erro == null) { Contratacoes.LerTopo(); verTopo = true; verOnze = false; verDiretor = false; aberto = true; }
+            if (erro == null) { Contratacoes.LerTopo(); verTopo = true; verOnze = false; aberto = true; }
             status = erro ?? (ocupado ? antes : "Contratações prontas. Lista completa: contratacoes.txt (Abrir pasta).");
             Plugin.Log.LogInfo("[Treino] contratações: " + (erro ?? linhas.Count + " linhas"));
         });
