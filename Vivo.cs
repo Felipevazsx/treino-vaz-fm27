@@ -112,13 +112,15 @@ internal static class Vivo
         });
     }
 
+    /// v1.26.1: "@Nome=caminho" lê um valor e dá-o como contexto às leituras seguintes (a folha da proposta exige human, BuyingClub, SellingClub e TargetClub).
     /// v1.26.0: "#número.Propriedade" parte da ficha de qualquer jogador do mundo (ex.: a folha da proposta de compra).
     /// Comando "explorar": em cada caminho de explorar.txt segue as listas ("A.B[].C") e lê TODAS as propriedades da referência encontrada. Só leitura.
     public static void Explorar(Action<string> fim)
     {
         string f = Path.Combine(Plugin.Pasta, "explorar.txt"), sai = Path.Combine(Plugin.Pasta, "explorar-lido.txt");
         var pedidos = File.Exists(f) ? File.ReadAllLines(f).Select(x => x.Trim()).Where(x => x.Length > 0).ToList() : new List<string>();
-        var s = new StringBuilder(); long? carreira = null;
+        var s = new StringBuilder(); long? carreira = null; var ctx = new Dictionary<string, TypedValue>();
+        string Escopo() { string e = NovoEscopo(); foreach (var (n, v) in ctx) Segurar(e + "." + n, v); return e; }
         const string raiz = "Human.Club.TransferActivity";
         LerTodos(new[] { raiz }, v => { carreira = RefCampo(Pegar(v, raiz), 1198877028u); Proximo(0); });
         string Ficha(string cam)
@@ -126,12 +128,23 @@ internal static class Vivo
             var m = System.Text.RegularExpressions.Regex.Match(cam, @"^#(\d+)(.*)$"); if (!m.Success || carreira == null) return cam;
             var ids = new Il2CppSystem.Collections.Generic.List<SI.Interop.InteropReference.Pair>();
             foreach (var (id, n) in new[] { (825307168u, 28L), (1198877028u, carreira.Value), (CampoIdPessoa, long.Parse(m.Groups[1].Value)) }) ids.Add(new SI.Interop.InteropReference.Pair(id, (int)n));
-            string e = NovoEscopo(); var p = TypedValue.Create<PersonReference>(new PersonReference(ids)); Segurar(e + ".person", p); Segurar(e + ".player", p);
+            string e = Escopo(); var p = TypedValue.Create<PersonReference>(new PersonReference(ids)); Segurar(e + ".person", p); Segurar(e + ".player", p);
             return e + ".person" + m.Groups[2].Value;
         }
         void Proximo(int i)
         {
             if (i >= pedidos.Count) { File.WriteAllText(sai, s.ToString(), new UTF8Encoding(false)); fim($"Explorar: {pedidos.Count} caminhos"); return; }
+            var c = System.Text.RegularExpressions.Regex.Match(pedidos[i], @"^@(\w+)=(.+)$");
+            if (c.Success)
+            {
+                string onde = Ficha(c.Groups[2].Value);
+                LerTodos(new[] { onde }, v =>
+                {
+                    var x = Pegar(v, onde); bool ha = x != null && !x.IsNull; if (ha) ctx[c.Groups[1].Value] = x;
+                    s.AppendLine($"== contexto {pedidos[i]}: {(ha ? Curto(x) + " ids[" + Ids(x.Get()?.TryCast<SI.Interop.InteropReference>()) + "]" : "∅")}"); Proximo(i + 1);
+                }, 4f);
+                return;
+            }
             var partes = pedidos[i].Split(new[] { "[]" }, StringSplitOptions.None);
             Descer(Ficha(partes[0]), 1);
             void Descer(string cam, int n) => LerTodos(new[] { cam }, v =>
@@ -141,7 +154,7 @@ internal static class Vivo
                 var l = Linhas(x); s.AppendLine($"== {cam}: {l.Count} itens");
                 if (partes.Skip(n).All(string.IsNullOrEmpty)) { Tudo(pedidos[i], l.Take(4).ToList(), () => Proximo(i + 1)); return; }
                 if (l.Count == 0) { Proximo(i + 1); return; }
-                string e = NovoEscopo() + ".item"; Segurar(e, l[0]); Descer(e + partes[n], n + 1);
+                string e = Escopo() + ".item"; Segurar(e, l[0]); Descer(e + partes[n], n + 1);
             }, 4f);
         }
         void Tudo(string nome, List<TypedValue> refs, Action depois)
@@ -152,13 +165,13 @@ internal static class Vivo
             if (r == null) { s.AppendLine(refs[0] == null ? "∅" : Descrever(refs[0])); Tudo(nome, refs.Skip(1).ToList(), depois); return; }
             var ps = new Il2CppSystem.Collections.Generic.List<PropertyID>(); try { r.GetProperties(ps); } catch (Exception ex) { s.AppendLine(ex.Message); }
             var nomes = new List<string>(); for (int i = 0; i < ps.Count; i++) { string t = ps[i].ToString(); nomes.Add(t.Split(':')[0]); }
-            string e = NovoEscopo() + ".item"; Segurar(e, refs[0]);
+            string e = Escopo() + ".item"; Segurar(e, refs[0]);
             LerTodos(nomes.Select(n => e + "." + n).ToList(), v =>
             {
                 foreach (var n in nomes)
                 {
                     var x = Pegar(v, e + "." + n); var ri = x == null || x.IsNull ? null : x.Get()?.TryCast<SI.Interop.InteropReference>();
-                    string d = x == null || x.IsNull ? "∅" + Precisa(r, ps[nomes.IndexOf(n)].ID) : Descrever(x); if (d.Length > 600) d = d.Substring(0, 600) + "…";
+                    string d = x == null || x.IsNull ? "∅" + Precisa(r, ps[nomes.IndexOf(n)].ID) : Descrever(x); if (d.Length > 1500) d = d.Substring(0, 1500) + "…";
                     s.AppendLine($"  {n}\t{d}{(ri == null ? "" : " ids[" + Ids(ri) + "]")}{string.Concat(Linhas(x).Take(3).Select(y => " item[" + Ids(y == null || y.IsNull ? null : y.Get()?.TryCast<SI.Interop.InteropReference>()) + "]"))}");
                 }
                 Tudo(nome, refs.Skip(1).ToList(), depois);

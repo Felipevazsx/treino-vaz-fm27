@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.26.1 (26/12/2026)
+
+**O comando explorar aceita contextos.** A folha da proposta de compra veio vazia: o jogo só a entrega a quem disser quem propõe, o clube comprador, o vendedor e o clube-alvo. O comando de diagnóstico passa a aceitar linhas '@Nome=caminho', que leem um valor e o dão às leituras seguintes. Continua a ser só leitura. Ainda por ver no jogo.
+
 ## 1.26.0 (26/12/2026)
 
 **Não recusar quem só pede informações.** Um clube pode sondar um jogador sem fazer proposta, e o plugin recusava por não conhecer esse tipo. Aconteceu em 03/01/2028 com um jogador que não está à venda, mas a regra faria o mesmo a quem está para sair e podia afastar um comprador. Agora só recusa se o mínimo do jogador for acima de 100% do valor; nos outros casos não responde e avisa. O comando de diagnóstico 'explorar' passa a aceitar o número de qualquer jogador, para aprender o formato da proposta de compra só a ler. Inclui três testes. Ainda por ver no jogo.
