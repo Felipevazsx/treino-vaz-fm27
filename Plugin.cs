@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.26.1")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.27.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -130,6 +130,7 @@ public class Painel : MonoBehaviour
             else if (cmd.StartsWith("vendas")) Vendas.Executar(Vendas.LerOrdens(), !cmd.Contains("fazer"), x => Plugin.Log.LogInfo("[Treino] vendas: fim. " + x));
             else if (cmd.StartsWith("explorar")) Vivo.Explorar(x => Plugin.Log.LogInfo("[Treino] " + x));
             else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
+                    else if (cmd.StartsWith("compras")) VerCompras();        // só lê as folhas, não envia nada
                     else if (cmd.StartsWith("diretor")) RodarDiretor();
                     else if (cmd.StartsWith("escal")) Escalar();
                     else if (cmd.StartsWith("ponze")) PorOnze();        // põe o último onze calculado, sem reler o save
@@ -713,6 +714,9 @@ public class Painel : MonoBehaviour
         if (l.Count == 0) { GUI.Label(new Rect(x, y, w, 24), "Ainda sem sugestões: grava o jogo e clica em \"Atualizar sugestoes\"."); return; }
         GUI.Label(new Rect(x, y, w, 22), copiado.Length > 0 ? copiado
                                                             : $"Save de {Contratacoes.TopoData}, verba {Contratacoes.TopoVerba}. Clica no jogador para abrir a ficha dele e pede ao Diretor.");
+        GUI.enabled = !Compras.ACorrer && !ocupado;
+        if (Entrada.Botao(new Rect(x + w - 190, y - 2, 190, 24), Compras.ACorrer ? "A ler as propostas..." : "VER CUSTO REAL")) VerCompras();
+        GUI.enabled = true;
         y += 24; h -= 24;
         float passo = Math.Clamp((h - 44) / l.Count, 20f, 26f);
         string secao = "";
@@ -728,7 +732,7 @@ public class Painel : MonoBehaviour
             if (y + passo > fim) break;
             if (Entrada.Botao(new Rect(x, y, 316, passo - 2), $"{s.Nome} ({s.Idade}, {s.Clube})")) AbrirFicha(s);
             GUI.Label(new Rect(x + 324, y, 226, 22), $"{s.Posicao} {s.Ca}/{s.Pa}");
-            GUI.Label(new Rect(x + 556, y, w - 556, 22), s.Oferta + (s.Nota.Length > 0 ? " | " + s.Nota : ""));
+            GUI.Label(new Rect(x + 556, y, w - 556, 22), Compras.Vistos.TryGetValue(s.Id, out var custo) ? custo : s.Oferta + (s.Nota.Length > 0 ? " | " + s.Nota : ""));
             y += passo;
         }
     }
@@ -938,6 +942,15 @@ public class Painel : MonoBehaviour
         });
     }
     void FimOnze(string s) { ocupado = false; onzeAPor = false; if (onzeSozinho) Avisar("TREINO VAZ: equipa para " + Escalacao.Jogo, s, 12f); status = s; Plugin.Log.LogInfo("[Treino] " + s); }
+
+    /// v1.27.0: custo real de cada sugestão, lido das folhas de proposta e de contrato do jogo. Não envia nada.
+    void VerCompras()
+    {
+        Contratacoes.LerTopo();
+        if (Contratacoes.Topo.Count == 0) { copiado = "Compras: ainda não há sugestões."; return; }
+        copiado = "A ler as propostas (não envio nada)...";
+        Compras.Ver(Contratacoes.Topo.ToList(), s => { copiado = s; Plugin.Log.LogInfo("[Treino] " + s); });
+    }
 
     /// Abre a ficha e fecha o painel para ela se ver. Se não der, deixa o nome copiado e diz porquê.
     void AbrirFicha(Contratacoes.Sugestao s)

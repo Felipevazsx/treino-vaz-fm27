@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.27.0 (26/12/2026)
+
+**Custo real das compras, só para ver.** O botão VER CUSTO REAL lê a proposta de compra e o contrato de cada sugestão e diz se cabe na verba e na folga de salários. Não envia nada ao jogo. Tem contas próprias porque o aviso de orçamento do jogo disse que R$132,5M cabiam numa verba de zero. Um jogador em fim de contrato deixa de aparecer como 'de graça': conta o prémio de assinatura, o agente e o que a direção não autoriza. Com um dado em falta nunca diz que cabe. Inclui oito testes. Ainda por ver no jogo.
+
 ## 1.26.1 (26/12/2026)
 
 **O comando explorar aceita contextos.** A folha da proposta de compra veio vazia: o jogo só a entrega a quem disser quem propõe, o clube comprador, o vendedor e o clube-alvo. O comando de diagnóstico passa a aceitar linhas '@Nome=caminho', que leem um valor e o dão às leituras seguintes. Continua a ser só leitura. Ainda por ver no jogo.

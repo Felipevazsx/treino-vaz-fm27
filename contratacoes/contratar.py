@@ -191,7 +191,7 @@ def oferta(p, hoje, fim_epoca, verba):
     """O que pedir ao Diretor Desportivo."""
     if p.club_uid is None: return 'sem clube: só contrato'
     if p.contract and p.contract.end and p.contract.end <= fim_epoca and not p.on_loan:
-        return ('de graça: oferece contrato agora' if hoje.month <= 6 else f'de graça: oferece contrato em 01/{hoje.year+1}')
+        return ('sem taxa, mas com prémio e agente: oferece contrato agora' if hoje.month <= 6 else f'sem taxa, mas com prémio e agente: oferece contrato em 01/{hoje.year+1}')
     c = clausula(p); v = p.transfer_value if p.transfer_value_state.value == 'ok' else None
     t = f'paga a cláusula, {dinheiro(c[0])}' if c and (v is None or c[0] <= v*1.25) else f'oferece {dinheiro(v)}, vai até {dinheiro(v*1.25)}'
     return t if custo(p) <= verba else t+' (vende antes)'

@@ -195,7 +195,7 @@ def main(origem, saida):
             k1 = min((k for k in range(11) if P.rot[k] == g), key=lambda k: P.nv(P.onze[k], k)); dn = P.nv(p, k)-P.nv(P.onze[k1], k1)
             if P.L[k].serve(p) and dn >= 3: gr.append((dn*P.W[k], f"{p.name} ({p.age}, {p.club_short_name or p.club_name}) {p.ability.current}/{p.ability.potential}: {g.lower()} no lugar de {P.onze[k1].name}, +{dn*P.W[k]:.2f} xG/jogo", p.uid))
     gr.sort(key=lambda z: -z[0]); vis = set(); gr = [z for z in gr if not (z[2] in vis or vis.add(z[2]))]
-    T.insert(T.index('#EQUIPA TÉCNICA'), f"DE GRAÇA NO VERÃO (assinar a partir de 01/{fim.year})"); i0 = T.index('#EQUIPA TÉCNICA')
+    T.insert(T.index('#EQUIPA TÉCNICA'), f"SEM TAXA NO VERÃO (assinar a partir de 01/{fim.year}; pagam-se prémio de assinatura e agente)"); i0 = T.index('#EQUIPA TÉCNICA')
     T[i0:i0] = ['  '+x for _, x, _ in gr[:3]] or ['  ninguém que melhore o onze']
     # equipa médica: quem está fora e quem se lesiona muito
     nomes = {p.uid: p for p in P.el}; Md = []; vezes = {}
