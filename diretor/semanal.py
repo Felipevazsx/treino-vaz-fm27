@@ -25,7 +25,7 @@ def minimo(p, s, titular, futuro, aperto=False):
     v = (p.transfer_value or 0)*TAXA
     pct = (60 if v < 1e7 else 90) if s == 'NA LISTA' else 90 if s == 'VENDER' else 125 if s == 'OUVIR' else 200 if futuro else 150 if titular else 125 if v >= 3e7 else 100
     if titular and not (aperto and s == 'NA LISTA'): pct = max(pct, 110)
-    if p.name in PISO: pct = max(pct, round(100*PISO[p.name]/v)+1) if v else 999
+    if p.name in PISO: pct = max(150, round(115*PISO[p.name]/v)+1) if v else 999      # folga: o valor ao vivo no jogo pode ser mais baixo do que o do save
     return pct, s == 'EMPRESTAR'
 
 

@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.27.2 (26/12/2026)
+
+**Folga no preço mínimo dos jogadores protegidos.** A percentagem mínima de quem tem um preço fixado sai do valor no save, mas a proposta é comparada com o valor ao vivo no jogo, que pode ser mais baixo. Volta a ser pelo menos 150% e leva 15% de folga, para nunca sair abaixo do preço decidido. Só muda o script do diretor; o plugin continua na 1.27.1.
+
 ## 1.27.1 (26/12/2026)
 
 **Vender ao valor de mercado com a conta negativa e não acreditar em preços simbólicos.** Um titular já posto à venda só saía por 110% do valor, enquanto o relatório dizia 90%: com a conta negativa e a cair, passa a valer 90%. Quem o relatório manda ouvir propostas passa a ter o mesmo mínimo nos dois lados (125%). Provado no jogo, o custo real das compras mostrou outro erro: a folha abre com um valor simbólico em alguns jogadores (R$1,7M por quem vale pelo menos R$120M). Agora conta o mínimo da avaliação, menos em quem acaba contrato. Inclui três testes. A correção dos preços ainda está por ver no jogo.
