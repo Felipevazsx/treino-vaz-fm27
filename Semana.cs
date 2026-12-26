@@ -62,6 +62,24 @@ internal static class Semana
     static DateOnly DeValor(long v) => new DateOnly((int)(v >> 17), 1, 1).AddDays((int)((v >> 8) & 0x1FF) - 1);
     static long Valor(DateOnly d) => ((long)d.Year << 17) | ((long)d.DayOfYear << 8);
     /// Data atual do jogo (null se não houver save aberto).
+    /// v1.25.0: a data do jogo e a chave da carreira (clube + treinador), lidas ao mesmo tempo. Chave nula = o jogo não disse.
+    public static void LerCarreira(Action<DateOnly?, string> pronto)
+    {
+        const string dia = "Game.CurrentGameDay", raiz = "Human.Club.TransferActivity";
+        LerTodos(new[] { dia, raiz }, v =>
+        {
+            DateOnly? d = null; string chave = null;
+            try
+            {
+                d = DeTexto(Texto(Pegar(v, dia)) ?? Pegar(v, dia)?.ToString());
+                long? clube = RefCampo(Pegar(v, raiz), 1668052322u), eu = RefCampo(Pegar(v, raiz), 1348620377u);
+                if (clube > 0 && eu > 0) chave = $"{clube}-{eu}";
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("[Treino] carreira: " + e.Message); }
+            pronto(d, chave);
+        });
+    }
+
     public static void LerHoje(Action<DateOnly?> pronto)
     {
         LerTodos(new[] { "Game.CurrentGameDay" }, topo =>
@@ -150,7 +168,7 @@ internal static class Semana
 
     // ---------------- página Eficácia táctica completa ----------------
     static readonly HashSet<string> despejado = new();
-    static string ArqHist => System.IO.Path.Combine(Plugin.Pasta, "eficacia-historico.csv");
+    static string ArqHist => Carreira.Arq("eficacia-historico.csv");
 
     // nomes internos confirmados no save (eficacia-campos-*.txt, 10/12/2026)
     static readonly Dictionary<string, (string Nome, string Tipo)> Mapa = new()

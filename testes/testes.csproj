@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>TreinoVaz</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Testes.cs" />
+    <Compile Include="../Carreira.cs;../Config.cs;../Afinador.cs;../Experimentador.cs" />
+  </ItemGroup>
+</Project>

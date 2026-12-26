@@ -12,24 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-internal sealed class Config
-{
-    public int IdadeMaxDupla = 23;
-    public int CondicaoMinimaDupla = 90;
-    public int CondicaoMinimaNormal = 85;
-    public bool MexerIntensidade = false;
-    public bool MexerFuncoes = false;
-    public bool FuncoesEvolucao = true;
-    public bool Conversas = true, CriticarEvolucao = false, Semana = true;
-    public bool Automatico = true; public int IntervaloDias = 7;
-    public bool Promover = true, Afinar = true, Mentoria = true;
-    public double ElogiarAPartir = 7.5, CriticarAte = 6.5;
-    public int SubidasParaElogio = 3, QuedasParaCritica = 3;
-    // v1.7.0: tempo para o jogador responder
-    public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
-}
-
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.24.1")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.25.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -38,6 +21,20 @@ public class Plugin : BasePlugin
 
     internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true, ResponderPropostas = true;
     internal static int DiasDiretor = 7;
+    static (double, double, int, int, int) afinaveis;
+
+    /// v1.25.0: a carreira mudou (ou o save voltou atrás): esquece tudo o que estava em memória e lê a pasta dela.
+    internal static void CarregarCarreira(int hoje)
+    {
+        Memoria.Esquecer(); MemoriaDias.Esquecer(); Evolucao.Esquecer(); Afinador.Esquecer(); Experimentador.Esquecer(); Auditor.Esquecer();
+        Cfg.Afinaveis = afinaveis;
+        if (Cfg.Afinar)
+        {
+            Afinador.Carregar(Cfg); Experimentador.Carregar();
+            if (Experimentador.Acertar(hoje, Cfg)) { Afinador.RefazerPesos(); Afinador.Salvar(Cfg); }
+        }
+        Log.LogInfo($"[Treino] carreira {Carreira.Chave} aberta em {DateOnly.FromDayNumber(hoje):dd/MM/yyyy}");
+    }
     public override void Load()
     {
         Log = base.Log;
@@ -79,7 +76,7 @@ public class Plugin : BasePlugin
         Cfg.CriticarAte = Config.Bind("Conversas", "CriticarNotaAte", 6.5, "Nota de treino até a qual critica.").Value;
         Cfg.SubidasParaElogio = Config.Bind("Conversas", "AtributosSubindoParaElogio", 3, "Atributos subindo no relatório para elogiar a evolução.").Value;
         Cfg.QuedasParaCritica = Config.Bind("Conversas", "AtributosCaindoParaCritica", 3, "Atributos caindo no relatório para criticar a evolução.").Value;
-        if (Cfg.Afinar) { Afinador.Carregar(Cfg); Experimentador.Carregar(); }
+        afinaveis = Cfg.Afinaveis;
         ClassInjector.RegisterTypeInIl2Cpp<Painel>();
         AddComponent<Painel>();
         Log.LogInfo("[Treino] Treino Vaz carregado. Botão no canto inferior esquerdo (ou F8).");
@@ -236,28 +233,36 @@ public class Painel : MonoBehaviour
         ocupadoDesde = t;
     }
     List<string> relatorioGuardado = new();
-    int ultimaDataVista, ultimoCiclo = -1;
-    string ArqAuto => Path.Combine(Plugin.Pasta, "auto-estado.txt");
+    int ultimaDataVista, ultimoCiclo;
+    string ArqAuto => Carreira.Arq("auto-estado.txt");
+    int semCarreira;
 
     void Automatico()
     {
         Vigia();
-        if (!Plugin.Cfg.Automatico || ocupado || emCiclo || lendoData) return;
+        if (ocupado || emCiclo || lendoData) return;
         float t = Time.unscaledTime;
         if (t < proximaData) return;
         proximaData = t + 5f;
-        if (ultimoCiclo < 0)
-        {
-            ultimoCiclo = 0;
-            try { if (File.Exists(ArqAuto)) { var c = File.ReadAllText(ArqAuto).Trim().Split(';'); int.TryParse(c[0], out ultimoCiclo); semanaPendente = c.Length > 1 && c[1] == "1"; } } catch { }
-        }
         lendoData = true;
-        Semana.LerHoje(d =>
+        Semana.LerCarreira((d, chave) =>
         {
             lendoData = false;
             if (!d.HasValue || ocupado || emCiclo || d.Value.Year < 2000) return;   // menu/carregamento devolve 01/01/1900
             int hoje = d.Value.DayNumber;
+            // v1.25.0: primeiro saber de que carreira é a memória; sem isso não se treina
+            if (Carreira.Ver(chave, hoje, out bool pronta))
+            {
+                Plugin.CarregarCarreira(hoje);
+                ultimoCiclo = 0; semanaPendente = false; ultimaDataVista = 0; simulou = false;
+                try { if (File.Exists(ArqAuto)) { var c = File.ReadAllText(ArqAuto).Trim().Split(';'); int.TryParse(c[0], out ultimoCiclo); semanaPendente = c.Length > 1 && c[1] == "1"; } } catch { }
+            }
+            if (pronta) { Memoria.Hoje = hoje; semCarreira = 0; }
+            else if (chave != null) proximaData = Time.unscaledTime + 1f;      // falta só a segunda leitura
+            else if (++semCarreira == 24) { Plugin.Log.LogWarning("[Treino] não consegui identificar a carreira (clube e treinador): treino parado"); Avisar("TREINO VAZ: não sei que carreira é esta", "O treino automático fica parado até o jogo dizer o clube e o treinador.", 15f); }
+            if (!Plugin.Cfg.Automatico) return;
             if (OnzeDoDia(hoje)) return;                   // primeiro o onze; o ciclo de treino vem a seguir
+            if (!pronta) return;
             if (hoje == ultimaDataVista) return;          // só age quando o dia do jogo muda (ou no arranque)
             bool primeiraVez = ultimaDataVista == 0;
             ultimaDataVista = hoje;
@@ -413,6 +418,7 @@ public class Painel : MonoBehaviour
 
     void Rodar(bool aplicar)
     {
+        if (!Carreira.Aberta) { cicloAuto = false; emCiclo = false; Fim("Ainda não sei que carreira é esta: espera uns segundos com o save aberto e tenta outra vez."); return; }
         inicioRodar = Time.unscaledTime;
         if (!verificando) { mudados.Clear(); verificarTudo = false; segundaVerificacao = false; inicioCiclo = inicioRodar; }
         Leitor.SemConversas = verificando || soSemana;
@@ -424,7 +430,6 @@ public class Painel : MonoBehaviour
         if (verificando) Progresso("A confirmar no jogo que cada mudança pegou...", 85);
         var pendentes = new List<string>();
         bool semanaOk = true;
-        if (Memoria.Hoje == 0) Semana.LerHoje(d => { if (d.HasValue) Memoria.Hoje = d.Value.DayNumber; });
         ComEquipes(lista =>
         {
             equipasTotal = Math.Max(1, lista.Count);
@@ -535,7 +540,7 @@ public class Painel : MonoBehaviour
                     if (!verificando) Auditor.Equipa(eq, jogs.Count, lugares.Count, infoTatica);
                     if (!verificando && infoTatica != null && infoTatica.Contains("ATENÇÃO:")) Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: {infoTatica.Substring(infoTatica.IndexOf("ATENÇÃO:") + 9)}");
                     // trava de qualidade: leitura incompleta (jogo ainda a carregar, ecrã a mudar) → não aplica nada nesta equipa
-                    int maus = jogs.Count(x => x.Atributos.Count < 20 || string.IsNullOrWhiteSpace(x.Nome) || x.Nome == "?");
+                    int maus = jogs.Count(x => Defeito(x) != null);
                     bool aplicarEquipa = aplicar && jogs.Count > 0 && maus <= jogs.Count / 10;
                     if (aplicar && !aplicarEquipa)
                     {
@@ -552,6 +557,13 @@ public class Painel : MonoBehaviour
                     }
                     foreach (var j in soSemana ? new List<Jogador>() : jogs)
                     {
+                        // v1.25.0: jogador mal lido não recebe decisões nem entra nas contas; volta a ser lido no próximo ciclo
+                        if (!verificando && Defeito(j) is string mal)
+                        {
+                            relatorio.Add($"  {Vazio(j.Nome)}: LEITURA RECUSADA ({mal}) — não mexi neste jogador");
+                            Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: leitura recusada de {Vazio(j.Nome)} (id {j.PessoaId}): {mal}");
+                            continue;
+                        }
                         total++;
                         var p = Regras.Decidir(j, Plugin.Cfg, lugares);
                         var partes = new List<string>();
@@ -588,7 +600,7 @@ public class Painel : MonoBehaviour
                             if (aplicarEquipa && p.PapelNovo != null && feitos > 0) Evolucao.Trocou(j);
                             relatorio.Add($"  {j.Nome} [{j.FuncaoAlvo}]: " + string.Join("; ", partes) + (aplicarEquipa && feitos < partes.Count ? "  [NAO GRAVADO]" : ""));
                         }
-                        fotos.Add(new Afinador.Foto
+                        if (Defeito(j) == null) fotos.Add(new Afinador.Foto
                         {
                             Dia = Memoria.Hoje, Id = j.PessoaId, Nome = j.Nome ?? "", Equipe = eq.Nome ?? "", Principal = eq.Principal, Idade = j.Idade,
                             Soma = j.Atributos.Sum(a => a.Valor), Nota = j.Nota ?? 0, Cond = Regras.Condicao(j),
@@ -962,6 +974,7 @@ public class Painel : MonoBehaviour
 
     void Fim(string s) { status = s; ocupado = false; relatorio.Add(s); Plugin.Log.LogInfo("[Treino] " + s); }
 
+    static string Defeito(Jogador j) => Leitura.Defeito(j.Nome, j.Atributos.Select(a => a.Valor).ToList());
     static string Vazio(string s) => string.IsNullOrWhiteSpace(s) ? "(nenhum)" : s;
     static string Corta(string s, int n) => s.Length <= n ? s : s.Substring(0, n) + "…";
     static string Csv(params string[] c) => string.Join(";", c.Select(x => (x ?? "").Replace(";", ",").Replace("\n", " ")));

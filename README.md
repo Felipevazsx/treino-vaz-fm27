@@ -36,9 +36,18 @@ Copia `bin/Release/net6.0/TreinoVaz.dll` para `BepInEx/plugins/TreinoVaz/`.
 
 Os scripts Python usam a biblioteca `fmsave` e módulos do FM27 Tactics Lab, que **não** estão aqui por serem de outros autores. Sem eles o treino funciona, mas o onze e o diretor não. Os caminhos por omissão (`C:\FM27\...`) mudam-se no ficheiro de configuração do plugin.
 
+## Testes
+
+As regras que não precisam do jogo (memória por carreira, datas, leituras recusadas e aprendizagem) têm testes:
+
+```
+dotnet run --project testes -c Release
+```
+
 ## O que está provado e o que não está
 
 - Provado no jogo: treino, conversas, onze e banco, instruções ao adversário, pôr e tirar jogadores da lista de venda, pôr na lista de empréstimos e a troca rápida (onze e banco em 2,1 segundos).
+- Por provar no jogo: a memória separada por carreira da 1.25.0 (testada fora do jogo, com uma cópia dos dados reais).
 - Por provar no jogo: respostas automáticas a propostas e a escalação automática no dia do jogo com a ordem nova da 1.24.0.
 - Os pesos do nível de cada jogador são estimativas, não valores oficiais do jogo.
 

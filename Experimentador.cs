@@ -44,8 +44,32 @@ internal static class Experimentador
     static readonly Dictionary<string, int> sentidoMau = new();
     static bool continuar;
     static readonly CultureInfo C = CultureInfo.InvariantCulture;
-    static string Arq => Path.Combine(Plugin.Pasta, "experiencias-estado.txt");
-    static string Log => Path.Combine(Plugin.Pasta, "experiencias.txt");
+    static string Arq => Carreira.Arq("experiencias-estado.txt");
+    static string Log => Carreira.Arq("experiencias.txt");
+
+    public static void Esquecer()
+    {
+        fase = "base"; indice = 0; sentido = -1; desdeDia = 0; valorAntigo = valorNovo = linhaBase = 0; linhaBaseEf = double.NaN; continuar = false;
+        pontos.Clear(); sentidoBom.Clear(); sentidoMau.Clear();
+    }
+
+    /// Um teste que começou "no futuro" (outra carreira, ou o save voltou atrás) nunca acabaria: desfaz a mudança e volta a medir a base.
+    public static bool Acertar(int hoje, Config cfg)
+    {
+        pontos.RemoveAll(p => p.Dia > hoje);
+        if (desdeDia <= hoje) return false;
+        string linha = "medição da base recomeçada";
+        if (fase == "teste")
+        {
+            var p = Params[indice % Params.Length];
+            p.Pôr(cfg, valorAntigo);
+            linha = $"{p.Desc} {F(p, valorAntigo)} → {F(p, valorNovo)} | ANULADO: o teste estava marcado para {Data(desdeDia)}, depois da data do jogo | volta a {F(p, valorAntigo)}";
+        }
+        fase = "base"; desdeDia = hoje; continuar = false;
+        Salvar();
+        try { File.AppendAllLines(Log, new[] { $"{Data(hoje)} | {linha}" }, new UTF8Encoding(false)); } catch { }
+        return true;
+    }
 
     public static void Carregar()
     {

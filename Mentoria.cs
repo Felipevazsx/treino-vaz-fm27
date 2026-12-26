@@ -18,7 +18,7 @@ internal static class Mentoria
     const uint ApagarGrupo = 62u, NovoGrupo = 63u, PorJogadores = 64u, PorNome = 74u, NumeroGrupo = 1835493732u;
     public static int DiasEntreMudancas = 56;
     const string Regra = "r2";     // muda quando a regra muda: os grupos são reavaliados logo
-    static string ArqEstado => Path.Combine(Plugin.Pasta, "mentoria-estado.txt");
+    static string ArqEstado => Carreira.Arq("mentoria-estado.txt");
 
     static readonly string[] Boas = { "model", "profission", "perfeccion", "resolut", "determinad", "líder", "lider", "ambicios", "dedicad", "exemplar", "espírito de luta", "equilibrad", "fiável", "fiavel", "carismátic" };
     static readonly string[] Mas = { "temperament", "desmotivad", "despreocupad", "desleal", "mercen", "fútil", "futil", "pouco profission", "pouco ambicios", "volúvel", "voluvel", "implicativ", "desinteressad", "inconstante", "irritad", "fraco", "baixo de", "nervos" };

@@ -14,7 +14,7 @@ namespace TreinoVaz;
 ///  4. grava a fotografia de agora para o próximo ciclo comparar.
 internal static class Afinador
 {
-    static string Pasta => Plugin.Pasta;
+    static string Pasta => Carreira.Pasta;
     static string ArqFotos => Path.Combine(Pasta, "evolucao.csv");
     static string ArqAfinacao => Path.Combine(Pasta, "afinacao.txt");
     static readonly CultureInfo C = CultureInfo.InvariantCulture;
@@ -34,8 +34,15 @@ internal static class Afinador
     }
     public static void MarcarPromovido(long id) { JaPromovido(id); if (promovidos.Add(id)) try { File.AppendAllLines(ArqProm, new[] { id + ";" + Memoria.Hoje }); } catch { } }
 
+    /// Fotografia de uma leitura que falhou (nome por ler ou soma 0) não serve para comparar.
+    public static bool FotoBoa(string linha) { var c = linha.Split(';'); return c.Length >= 12 && c[2].Trim() is not ("" or "?") && int.TryParse(c[6], out var s) && s > 0; }
+
+    /// Volta ao ponto de partida (a chamar antes de Carregar, ao mudar de carreira).
+    public static void Esquecer() { promovidos = null; PromoverNota = PromoverPadrao; PesoFoco.Clear(); Semana.MaxTaticas = 2; }
+
     // parâmetros aprendidos
-    public static double PromoverNota = 8.3;
+    const double PromoverPadrao = 8.3;
+    public static double PromoverNota = PromoverPadrao;
     public static readonly Dictionary<string, double> PesoFoco = new(StringComparer.OrdinalIgnoreCase);
 
     public static void Carregar(Config cfg)
@@ -64,7 +71,7 @@ internal static class Afinador
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] afinação: " + e.Message); }
     }
 
-    static void Salvar(Config cfg)
+    public static void Salvar(Config cfg)
     {
         var l = new List<string>
         {
@@ -86,7 +93,8 @@ internal static class Afinador
         if (!File.Exists(ArqFotos)) return r;
         foreach (var l in File.ReadAllLines(ArqFotos, Encoding.UTF8).Skip(1))
         {
-            var c = l.Split(';'); if (c.Length < 12) continue;
+            if (!FotoBoa(l)) continue;
+            var c = l.Split(';');
             try
             {
                 r.Add(new Foto { Dia = int.Parse(c[0]), Id = long.Parse(c[1]), Nome = c[2], Equipe = c[3], Principal = c[4] == "1", Idade = int.Parse(c[5]),
@@ -132,6 +140,35 @@ internal static class Afinador
     }
 
     static double Media(IEnumerable<double> x) { var l = x.ToList(); return l.Count == 0 ? double.NaN : l.Average(); }
+
+    static void AprenderFocos(List<(string Foco, double Ganho)> pares, double geral)
+    {
+        if (double.IsNaN(geral) || Math.Abs(geral) <= 0.01) return;
+        foreach (var g in pares.Where(p => p.Foco != "").GroupBy(p => p.Foco).Where(g => g.Count() >= 2))
+        {
+            double rel1 = Math.Clamp(g.Average(p => p.Ganho) / Math.Max(0.5, Math.Abs(geral)), 0.8, 1.25);
+            double velho = PesoFoco.TryGetValue(g.Key, out var w) ? w : 1.0;
+            PesoFoco[g.Key] = Math.Round(velho * 0.7 + rel1 * 0.3, 3);
+        }
+    }
+
+    /// Volta a calcular os pesos dos focos só com as fotografias boas desta carreira (os antigos misturavam carreiras e leituras a zero).
+    public static void RefazerPesos()
+    {
+        PesoFoco.Clear();
+        List<Foto> ant = null;
+        foreach (var dia in Ler().GroupBy(f => f.Dia).OrderBy(g => g.Key))
+        {
+            var agora = dia.ToList();
+            if (ant != null && dia.Key - ant[0].Dia >= 4)
+            {
+                var d = ant.GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.Last());
+                var pares = agora.Where(a => d.ContainsKey(a.Id)).Select(a => (d[a.Id].Foco, (a.Soma - d[a.Id].Soma) * 30.0 / (dia.Key - ant[0].Dia))).ToList();
+                AprenderFocos(pares, Media(pares.Select(p => p.Item2)));
+            }
+            ant = agora;
+        }
+    }
 
     /// Fecha o ciclo: aprende com o anterior, ajusta, grava a fotografia de agora. Devolve linhas para o relatório.
     public static List<string> Fechar(List<Foto> agora, Config cfg)
@@ -187,13 +224,7 @@ internal static class Afinador
                     rel.Add($"  treinar com os mais velhos: ganho {d:+0.0;-0.0}/mês vs o resto do Sub-20 (observação)");
                 }
                 // focos: que foco está a render mais? peso aprendido (média móvel, 0.8–1.25)
-                if (!double.IsNaN(ganhoGeral) && Math.Abs(ganhoGeral) > 0.01)
-                    foreach (var g in pares.Where(p => p.P.Foco != "").GroupBy(p => p.P.Foco).Where(g => g.Count() >= 2))
-                    {
-                        double rel1 = Math.Clamp(g.Average(p => p.Ganho) / Math.Max(0.5, Math.Abs(ganhoGeral)), 0.8, 1.25);
-                        double velho = PesoFoco.TryGetValue(g.Key, out var w) ? w : 1.0;
-                        PesoFoco[g.Key] = Math.Round(velho * 0.7 + rel1 * 0.3, 3);
-                    }
+                    AprenderFocos(pares.Select(p => (p.P.Foco, p.Ganho)).ToList(), ganhoGeral);
                 double condM = agora.Count > 0 ? agora.Where(f => f.Cond >= 0).Select(f => (double)f.Cond).DefaultIfEmpty(100).Average() : 100;
                 rel.AddRange(Experimentador.Ciclo(agora[0].Dia, ganhoGeral, condM, cfg));
                 if (PesoFoco.Count > 0)

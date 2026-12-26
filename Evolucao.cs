@@ -28,8 +28,8 @@ internal static class Evolucao
     public static readonly Dictionary<long, Papel> Papeis = new();
     public static bool Carregado => Papeis.Count > 0;
     static string ArqCatalogo => Path.Combine(Plugin.Pasta, "funcoes-catalogo.txt");
-    static string ArqMemoria => Path.Combine(Plugin.Pasta, "funcoes-memoria.txt");
-    static string ArqAprendizes => Path.Combine(Plugin.Pasta, "novas-posicoes.txt");
+    static string ArqMemoria => Carreira.Arq("funcoes-memoria.txt");
+    static string ArqAprendizes => Carreira.Arq("novas-posicoes.txt");
 
     const uint ListaDeFuncoes = 876950356u, IdDaFuncao = 1886680684u, LinhaDaOpcao = 1383036740u, NomeLinha = 1903577654u, PosicaoDaLinha = 1349481321u;
     const uint AtualComBola = 1484020313u, CodigoAlvo = 909647904u;
@@ -109,6 +109,8 @@ internal static class Evolucao
     // ---------------- memória de trocas e aprendizes ----------------
     static Dictionary<long, int> trocas;
     static Dictionary<long, (long Pos, int Desde, int FamInicial)> aprendizes;
+
+    public static void Esquecer() { trocas = null; aprendizes = null; }
 
     static void LerMemoria()
     {

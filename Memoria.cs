@@ -18,7 +18,7 @@ internal static class Memoria
     static bool carregado;
     public static int Hoje;                // DayNumber da data do jogo (0 = desconhecida)
     public static int DiasParaAvaliar = 42, DiasBloqueio = 56;
-    static string Arq => Path.Combine(Plugin.Pasta, "memoria-focos.txt");
+    static string Arq => Carreira.Arq("memoria-focos.txt");
 
     static void Carregar()
     {
@@ -39,6 +39,7 @@ internal static class Memoria
 
     public static void Salvar()
     {
+        if (!carregado) return;
         try
         {
             File.WriteAllLines(Arq, regs.Select(kv => string.Join(";", new[] { kv.Key.ToString(), kv.Value.Foco, kv.Value.Inicio.ToString(), kv.Value.Soma.ToString() }
@@ -46,6 +47,8 @@ internal static class Memoria
         }
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] memória: " + e.Message); }
     }
+
+    public static void Esquecer() { regs.Clear(); carregado = false; }
 
     static int Soma(Jogador j, string foco)
     {
@@ -105,7 +108,7 @@ internal static class MemoriaDias
 {
     static readonly Dictionary<string, int> dias = new();
     static bool carregado;
-    static string Arq => Path.Combine(Plugin.Pasta, "memoria-dias.txt");
+    static string Arq => Carreira.Arq("memoria-dias.txt");
 
     static void Carregar()
     {
@@ -128,6 +131,8 @@ internal static class MemoriaDias
         try { File.WriteAllLines(Arq, dias.Select(kv => kv.Key + ";" + kv.Value), new UTF8Encoding(false)); }
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] memória de dias: " + e.Message); }
     }
+
+    public static void Esquecer() { dias.Clear(); carregado = false; }
 
     public static void Marcar(Jogador j, string chave)
     {

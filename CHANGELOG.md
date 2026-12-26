@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.25.0 (26/12/2026)
+
+**Memória por carreira e aprendizagem que volta a andar.** Todas as carreiras usavam os mesmos ficheiros: um teste começado em 2030 numa delas ficou à espera de 2030 na outra, que ia em 2027, e a aprendizagem parou. Agora cada carreira (clube e treinador) tem a sua pasta, e os dados antigos são copiados só para a carreira a que pertencem. Se o save voltar atrás, o que foi escrito depois dessa data é retirado, com cópia guardada. Um teste marcado para o futuro é anulado e o valor antigo volta. Jogadores mal lidos (sem nome ou sem atributos) não recebem decisões nem entram nas contas: um ciclo chegou a medir +602 atributos por mês por causa disso. Inclui os primeiros testes automáticos. Ainda por ver no jogo.
+
 ## 1.24.1 (26/12/2026)
 
 **Empréstimos, equipa B e jogadores com preço mínimo.** O empréstimo usa a opção 2 do jogo e não a 1, por isso falhava sempre. Os jogadores da equipa B passam a contar como do clube. Quem tem preço mínimo definido nunca vai para a lista, porque estar listado baixa o preço. Pôr e tirar da lista de venda ficou confirmado no jogo; o empréstimo ainda não.

@@ -82,6 +82,7 @@ internal static class Auditor
     /// Resultado da releitura depois de aplicar: o que ainda aparece como mudança pendente não pegou.
     static readonly Dictionary<string, int> falhas = new();
     /// Uma mudança que o jogo recusou 2 vezes seguidas deixa de ser tentada nesta sessão (o jogo bloqueia-a).
+    public static void Esquecer() => falhas.Clear();
     public static bool Travado(Jogador j, string tipo) => falhas.TryGetValue(j.Nome + "|" + tipo, out var n) && n >= 2;
 
     /// v1.9.0: quantas mudanças ainda não aparecem no jogo (sem contar como falha) — para reler uma vez antes de dar o veredito.

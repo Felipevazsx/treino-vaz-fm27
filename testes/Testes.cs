@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace TreinoVaz
+{
+    // O mínimo do plugin para correr estas regras sem o jogo.
+    class Registo { public void LogInfo(object o) { } public void LogWarning(object o) => Testes.Avisos.Add(o.ToString()); }
+    static class Plugin { public static string Pasta; public static Registo Log = new(); }
+    static class Semana { public static double EficaciaPrincipal = 70; public static string EficaciaDetalhe = ""; public static int MaxTaticas = 2; }
+    static class Memoria { public static int Hoje => 0; }
+
+    static class Testes
+    {
+        public static readonly List<string> Avisos = new();
+        static int falhas, feitos;
+        static void Ver(bool ok, string o) { feitos++; if (!ok) falhas++; Console.WriteLine((ok ? "ok     " : "FALHOU ") + o); }
+
+        const int Hoje = 740313, Futuro = 741216;    // 28/11/2027 e 20/05/2030
+        static string Foto(int dia, int id, int soma, string nome = "Jogador", string foco = "Passe") => $"{dia};{id};{nome};Equipa;1;20;{soma};7.00;95;Intensidade Normal;{foco};";
+        static string P(params string[] p) => Path.Combine(new[] { Plugin.Pasta }.Concat(p).ToArray());
+
+        static void Pasta()
+        {
+            Plugin.Pasta = Path.Combine(Path.GetTempPath(), "treinovaz-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Plugin.Pasta);
+        }
+
+        static void Antigos()
+        {
+            File.WriteAllLines(P("evolucao.csv"), new[] { "dia;id;nome;equipe;principal;idade;soma;nota;cond;intensidade;foco;conversa",
+                Foto(739000, 9, 300), Foto(740297, 1, 400), Foto(740297, 2, 400), Foto(740304, 1, 0, "?"), Foto(740304, 2, 0), Foto(740311, 1, 401), Foto(740311, 2, 401), Foto(Futuro, 3, 500) });
+            File.WriteAllLines(P("auto-estado.txt"), new[] { "740311;0" });
+            File.WriteAllLines(P("funcoes-memoria.txt"), new[] { "1;740300", "3;" + Futuro });
+            File.WriteAllLines(P("memoria-dias.txt"), new[] { "1;intens;740300", "3;intens;" + Futuro });
+            File.WriteAllLines(P("memoria-focos.txt"), new[] { "1;Passe;740300;50;Cardio;740340", "3;Passe;" + Futuro + ";50" });
+            File.WriteAllLines(P("afinacao.txt"), new[] { "ElogiarAPartir=7.40", "CondicaoMinimaDupla=92", "foco:Passe=0.500" });
+            File.WriteAllLines(P("experiencias-estado.txt"), new[] { "fase=teste", "indice=1", "sentido=-1", "desde=" + Futuro, "antigo=7.5", "novo=7.4", "base=0.83", "baseEf=64", "continuar=0", "ponto=740311;0.8;97;76", $"ponto={Futuro};1;97;76" });
+        }
+
+        /// O mesmo que Plugin.CarregarCarreira faz para a afinação.
+        static bool Carregar(Config c, int hoje)
+        {
+            Afinador.Esquecer(); Experimentador.Esquecer(); c.Afinaveis = new Config().Afinaveis;
+            Afinador.Carregar(c); Experimentador.Carregar();
+            bool a = Experimentador.Acertar(hoje, c); if (a) { Afinador.RefazerPesos(); Afinador.Salvar(c); }
+            return a;
+        }
+
+        static int Main(string[] args)
+        {
+            if (args.Length == 2) return Reais(args[0], int.Parse(args[1]));
+            Pasta(); Antigos(); var c = new Config();
+
+            Ver(!Carreira.Ver(null, Hoje, out var pronta) && !pronta && !Carreira.Aberta, "sem clube nem treinador não abre carreira");
+            Ver(!Carreira.Ver("10-1", Hoje, out pronta) && !pronta, "uma leitura só não chega");
+            Ver(!Carreira.Ver("20-1", Hoje, out pronta) && !pronta, "leitura seguinte de outro clube não confirma");
+            Carreira.Ver("10-1", Hoje, out _);
+            Ver(Carreira.Ver("10-1", Hoje + 1, out pronta) && pronta, "a segunda leitura abre, mesmo com o dia a avançar");
+
+            string[] L(string n) => File.ReadAllLines(Carreira.Arq(n));
+            Ver(L("evolucao.csv").Length == 5, "aproveita as fotografias desta época, sem as estragadas, as de outra carreira e as do futuro");
+            Ver(L("funcoes-memoria.txt").SequenceEqual(new[] { "1;740300" }) && L("memoria-dias.txt").Length == 1, "memórias por jogador sem datas futuras");
+            Ver(L("memoria-focos.txt").SequenceEqual(new[] { "1;Passe;740300;50;Cardio;740340" }), "bloqueio de foco até uma data futura é válido e fica");
+            Ver(L("auto-estado.txt")[0] == "740311;0", "mantém o último ciclo");
+            Ver(File.ReadAllLines(P("evolucao.csv")).Length == 9, "os ficheiros antigos não são alterados");
+
+            Ver(Carregar(c, Hoje) && c.ElogiarAPartir == 7.5, "teste marcado para 2030 é anulado e o valor antigo volta");
+            Ver(c.CondicaoMinimaDupla == 92, "o que já estava aprendido fica");
+            Ver(Afinador.PesoFoco["Passe"] == 1.0, "peso do foco refeito só com as fotografias boas (rende o mesmo que a média: 1,0)");
+            Ver(!Carregar(c, Hoje) && c.ElogiarAPartir == 7.5, "ao reabrir não anula outra vez");
+
+            // a aprendizagem anda mesmo: base de 21 dias e depois um teste novo, que também acaba
+            string rel = "";
+            for (int d = Hoje + 7; d <= Hoje + 56; d += 7) rel += string.Join("\n", Experimentador.Ciclo(d, 0.8, 95, c));
+            Ver(rel.Contains("NOVO TESTE"), "depois de 21 dias de base começa um teste");
+            Ver(rel.Contains("MANTIDO"), "o teste chega ao fim");
+
+            // fechar um ciclo com uma leitura estragada no histórico
+            File.AppendAllLines(Carreira.Arq("evolucao.csv"), new[] { Foto(Hoje + 7, 1, 0, "?"), Foto(Hoje + 7, 2, 402) });
+            var fim = Afinador.Fechar(new List<Afinador.Foto> { F(Hoje + 14, 1, 403), F(Hoje + 14, 2, 403) }, c);
+            Ver(fim.Any(l => l.Contains("1 jogadores comparados")) && !fim.Any(l => l.StartsWith("  erro")), "leitura a zero não entra na comparação");
+
+            // outra carreira e voltar
+            Ver(Abrir("30-2", 741223), "abre outra carreira");
+            Ver(File.ReadAllLines(Carreira.Arq("evolucao.csv")).Length == 2, "a outra carreira só recebe as fotografias dela");
+            Ver(Abrir("40-2", 730000) && Directory.GetFiles(Carreira.Pasta).Length == 0, "carreira sem dados antigos começa vazia");
+            Ver(Abrir("10-1", Hoje + 14) && L("evolucao.csv").Length == 9, "voltar à primeira carreira encontra tudo");
+
+            // o save voltou atrás
+            Ver(Abrir("10-1", Hoje) && L("evolucao.csv").Length == 5, "recuar no tempo retira o que veio depois");
+            Ver(Directory.GetDirectories(Carreira.Pasta, "antes-de-recuar-*").Length == 1, "e guarda uma cópia");
+            Ver(!Carreira.Ver("10-1", Hoje + 1, out pronta) && pronta, "um dia normal não recarrega nada");
+
+            var bons = Enumerable.Repeat(10, 49).ToList();
+            Ver(Leitura.Defeito("Ana", bons) == null, "leitura completa é aceite");
+            Ver(Leitura.Defeito("?", bons) != null && Leitura.Defeito("Ana", new List<int>()) != null, "sem nome ou sem atributos é recusada");
+            Ver(Leitura.Defeito("Ana", bons.Skip(1).Append(0).ToList()) != null, "um atributo a zero é recusado");
+            Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
+
+            Directory.Delete(Plugin.Pasta, true);
+            Console.WriteLine($"{feitos - falhas} de {feitos} testes passaram");
+            return falhas == 0 ? 0 : 1;
+        }
+
+        static Afinador.Foto F(int dia, int id, int soma) => new() { Dia = dia, Id = id, Nome = "Jogador", Equipe = "Equipa", Principal = true, Idade = 20, Soma = soma, Nota = 7, Cond = 95, Intens = "Intensidade Normal", Foco = "Passe" };
+        static bool Abrir(string chave, int dia) { Carreira.Ver(chave, dia, out _); return Carreira.Ver(chave, dia, out var p) && p; }
+
+        /// dotnet run -- <cópia da pasta TreinoVaz> <dia>: mostra o que a passagem para a 1.25.0 faria aos dados reais.
+        static int Reais(string pasta, int dia)
+        {
+            Plugin.Pasta = pasta; var c = new Config(); Abrir("ensaio", dia);
+            Console.WriteLine($"teste anulado: {Carregar(c, dia)}; elogiar {c.ElogiarAPartir}; dupla {c.CondicaoMinimaDupla}");
+            foreach (var f in Directory.GetFiles(Carreira.Pasta)) { string a = Path.Combine(pasta, Path.GetFileName(f)); Console.WriteLine($"{Path.GetFileName(f)}: {File.ReadLines(a).Count()} -> {File.ReadLines(f).Count()} linhas"); }
+            Console.WriteLine(string.Join(", ", Afinador.PesoFoco.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value:0.00}")));
+            return 0;
+        }
+    }
+}
