@@ -10,7 +10,7 @@ namespace TreinoVaz;
 /// v1.22.0: decide tudo. Sem um dado legível, rejeita: o jogador fica, que é o que se pode emendar. SemBotao = o jogo não deixa responder.
 internal static class PropostaRegra
 {
-    public enum Decisao { Aceitar, Rejeitar, SemBotao }
+    public enum Decisao { Aceitar, Rejeitar, SemBotao, Esperar }
 
     public sealed class Dados
     {
@@ -39,6 +39,8 @@ internal static class PropostaRegra
         (Decisao, string) Sim(string x) => p.PodeAceitar ? (Decisao.Aceitar, x) : (Decisao.SemBotao, "não dá para aceitar aqui; " + x);
         if (p.Tipo.StartsWith("Empréstimo"))
             return !p.PodeEmprestar ? Nao("não é para emprestar") : p.ComOpcaoDeCompra ? Nao("empréstimo com opção de compra") : Sim("empréstimo, precisa de jogar");
+        // v1.26.0: "Informações" é um clube a sondar, sem valor em cima da mesa. Quem está para sair não se recusa: afastava um comprador.
+        if (p.Tipo == "Informações") return p.Minimo > 100 ? Nao($"só pediram informações e não está à venda (mínimo {p.Minimo}%)") : (Decisao.Esperar, $"pediram informações e está para sair (mínimo {p.Minimo}%); não recusei");
         if (p.Tipo != "Transferência") return Nao("tipo de proposta que não conheço (" + p.Tipo + ")");
         string taxa = Regex.Replace(p.Taxa ?? "", "<[^>]*>", "");
         var par = Regex.Match(taxa, @"^([^()]*)(?:\(([^()]*)\))?\s*$");

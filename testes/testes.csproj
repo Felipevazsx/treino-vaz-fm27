@@ -9,6 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Testes.cs" />
-    <Compile Include="../Carreira.cs;../Config.cs;../Afinador.cs;../Experimentador.cs;../Fisio.cs" />
+    <Compile Include="../Carreira.cs;../Config.cs;../Afinador.cs;../Experimentador.cs;../Fisio.cs;../PropostaRegra.cs" />
   </ItemGroup>
 </Project>

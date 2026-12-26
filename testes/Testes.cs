@@ -100,6 +100,10 @@ namespace TreinoVaz
             Ver(!Fisio.Corrige(false, 3, 2, 10001, 0), "não mexe no que o plugin não mudou neste ciclo");
             Ver(!Fisio.Corrige(true, 3, 2, null, 0) && !Fisio.Corrige(true, 1, 2, 10001, 0) && !Fisio.Corrige(true, 4, 2, 10001, 0), "sem pedido do fisio, a subir ou em repouso médico não mexe");
             Ver(!Fisio.Corrige(true, 2, 1, 10000, 2), "no máximo duas descidas por jogador, para a verificação acabar");
+            PropostaRegra.Dados Pedido(string tipo, int minimo) => new() { Tipo = tipo, Minimo = minimo, PodeRejeitar = true, PodeAceitar = true, Taxa = "R$3,8M", TotalBruto = 38, ValorBruto = 40 };
+            Ver(PropostaRegra.Decidir(Pedido("Informações", 60)).D == PropostaRegra.Decisao.Esperar, "pedido de informações por quem está para sair não é recusado");
+            Ver(PropostaRegra.Decidir(Pedido("Informações", 150)).D == PropostaRegra.Decisao.Rejeitar && PropostaRegra.Decidir(Pedido("Informações", PropostaRegra.SemConta)).D == PropostaRegra.Decisao.Rejeitar, "pedido de informações por quem não está à venda é recusado");
+            Ver(PropostaRegra.Decidir(Pedido("Transferência", 60)).D == PropostaRegra.Decisao.Aceitar && PropostaRegra.Decidir(Pedido("Transferência", 100)).D == PropostaRegra.Decisao.Rejeitar && PropostaRegra.Decidir(Pedido("Troca", 60)).D == PropostaRegra.Decisao.Rejeitar, "as outras propostas decidem-se como antes");
             Afinador.CorrigirFotos(740311, new Dictionary<long, string> { [1] = "Meia Intensidade" });
             var ft = L("evolucao.csv").Select(l => l.Split(';')).ToList();
             Ver(ft.Count == 5 && ft.Count(x => x[9] == "Meia Intensidade") == 1 && ft.Single(x => x[9] == "Meia Intensidade") is var u && u[0] == "740311" && u[1] == "1", "a fotografia corrigida é só a desse jogador nesse dia");

@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.25.2")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.26.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;

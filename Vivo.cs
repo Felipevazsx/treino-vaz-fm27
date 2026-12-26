@@ -112,17 +112,28 @@ internal static class Vivo
         });
     }
 
+    /// v1.26.0: "#número.Propriedade" parte da ficha de qualquer jogador do mundo (ex.: a folha da proposta de compra).
     /// Comando "explorar": em cada caminho de explorar.txt segue as listas ("A.B[].C") e lê TODAS as propriedades da referência encontrada. Só leitura.
     public static void Explorar(Action<string> fim)
     {
         string f = Path.Combine(Plugin.Pasta, "explorar.txt"), sai = Path.Combine(Plugin.Pasta, "explorar-lido.txt");
         var pedidos = File.Exists(f) ? File.ReadAllLines(f).Select(x => x.Trim()).Where(x => x.Length > 0).ToList() : new List<string>();
-        var s = new StringBuilder(); Proximo(0);
+        var s = new StringBuilder(); long? carreira = null;
+        const string raiz = "Human.Club.TransferActivity";
+        LerTodos(new[] { raiz }, v => { carreira = RefCampo(Pegar(v, raiz), 1198877028u); Proximo(0); });
+        string Ficha(string cam)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(cam, @"^#(\d+)(.*)$"); if (!m.Success || carreira == null) return cam;
+            var ids = new Il2CppSystem.Collections.Generic.List<SI.Interop.InteropReference.Pair>();
+            foreach (var (id, n) in new[] { (825307168u, 28L), (1198877028u, carreira.Value), (CampoIdPessoa, long.Parse(m.Groups[1].Value)) }) ids.Add(new SI.Interop.InteropReference.Pair(id, (int)n));
+            string e = NovoEscopo(); var p = TypedValue.Create<PersonReference>(new PersonReference(ids)); Segurar(e + ".person", p); Segurar(e + ".player", p);
+            return e + ".person" + m.Groups[2].Value;
+        }
         void Proximo(int i)
         {
             if (i >= pedidos.Count) { File.WriteAllText(sai, s.ToString(), new UTF8Encoding(false)); fim($"Explorar: {pedidos.Count} caminhos"); return; }
             var partes = pedidos[i].Split(new[] { "[]" }, StringSplitOptions.None);
-            Descer(partes[0], 1);
+            Descer(Ficha(partes[0]), 1);
             void Descer(string cam, int n) => LerTodos(new[] { cam }, v =>
             {
                 var x = Pegar(v, cam);

@@ -82,8 +82,9 @@ internal static class Propostas
                         var (dec, porque) = PropostaRegra.Decidir(d);
                         string clube = LimparNome(Texto(O("BuyingClub.Name")) ?? "?"), txt = $"{d.Jogador} para {clube}: {porque}";
                         Plugin.Log.LogInfo($"[Treino] proposta {props[k].Num}{(soVer ? " (só ver)" : "")}: {dec} - {txt}");
+                        if (d.Tipo == "Informações") Plugin.Log.LogInfo($"[Treino] pedido de informações, para aprender o formato: aceitar={d.PodeAceitar} rejeitar={d.PodeRejeitar} taxa={d.Taxa} ref={Descrever(props[k].Ref)}");
                         if (soVer) { notas.Add($"{dec}: {txt}"); continue; }
-                        if (dec == PropostaRegra.Decisao.SemBotao) { notas.Add("ESPERA POR TI: " + txt); Anotar("espera por ti: " + txt); continue; }
+                        if (dec is PropostaRegra.Decisao.SemBotao or PropostaRegra.Decisao.Esperar) { notas.Add("ESPERA POR TI: " + txt); Anotar("espera por ti: " + txt); continue; }
                         bool sim = dec == PropostaRegra.Decisao.Aceitar;
                         try
                         {
