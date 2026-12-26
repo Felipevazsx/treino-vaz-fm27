@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.29.2 (26/12/2026)
+
+**Não escalar quem não está inscrito na competição.** O jogo deixa pôr na tática um jogador por inscrever, mas não o deixa jogar: um guarda-redes contratado em janeiro foi escalado e ficou com 0 minutos. O plugin passa a ler esse aviso, deixa-o fora do onze e do banco e diz no painel quem falta inscrever.
+
 ## 1.29.1 (26/12/2026)
 
 **Refazer o onze quando a conta é mais nova do que a sugestão guardada.** Na primeira abertura da 1.29.0, com o mesmo save, dia e tática, o botão ESCALAR ONZE reaproveitou a sugestão da versão anterior e o plano de evolução nunca foi escrito. Agora a sugestão só é reaproveitada se for mais recente do que os scripts e se o plano existir.

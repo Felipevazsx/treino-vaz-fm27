@@ -25,8 +25,11 @@ volta = datetime.date(2028, 1, 24)
 for faltam, joga in ((0, False), (6, False), (15, False), (16, True)):
     d = D(faltam); d['vivo'] = {1: (95, 95, 0, None, volta)}; assert (E.fora(J(95), d) is None) == joga, faltam
 d = D(30); d['vivo'] = {1: (95, 95, 0, None, datetime.date.max)}; assert E.fora(J(95), d) == 'na seleção'
+# não inscrito: o jogo aceita-o na tática mas não o põe a jogar
+d = D(2); d['vivo'] = {1: (99, 100, 0, None, None, True)}; assert 'NÃO INSCRITO' in E.fora(J(99), d)
+d['vivo'] = {1: (99, 100, 0, None, None, False)}; assert E.fora(J(99), d) is None
 import tempfile
 with tempfile.TemporaryDirectory() as t:
     f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t24/01/2028\n2\t90\t90\t0\t?\t0\n3\t90\t90\t0\t?\t1\n4\t90\t90\t0\t?\n', encoding='utf-8')
-    v = E.ler_vivo(f)[1]; assert [v[i][4] for i in (1, 2, 3, 4)] == [volta, None, datetime.date.max, None]      # a linha 4 é da versão anterior
+    v = E.ler_vivo(f)[1]; assert [v[i][4] for i in (1, 2, 3, 4)] == [volta, None, datetime.date.max, None] and not any(v[i][5] for i in v)      # a linha 4 é da versão anterior
 print('escalar.py: tudo certo')

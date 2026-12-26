@@ -66,13 +66,13 @@ def guardado(ch):
 
 
 def ler_vivo(f):
-    """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso, seleção)}); None = o jogo não respondeu."""
+    """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso, seleção, por inscrever)}); None = o jogo não respondeu."""
     try: l = Path(f).read_text(encoding='utf-8').splitlines()
     except OSError: return None
     n = lambda x: None if x == '?' else int(x); dia = lambda x: datetime.datetime.strptime(x.strip(), '%d/%m/%Y').date()
     # seleção: None = não está; a data de regresso; date.max = está e não se sabe quando volta
     sel = lambda x: None if x == '0' else dia(x) if '/' in x else datetime.date.max
-    return dia(l[0]), {int(c[0]): tuple(map(n, c[1:5]))+(sel(c[5]) if len(c) > 5 else None,) for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
+    return dia(l[0]), {int(c[0]): tuple(map(n, c[1:5]))+(sel(c[5]) if len(c) > 5 else None, len(c) > 6 and c[6] == '1') for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
 
 
 def aplicar_vivo(d, vivo):
@@ -226,6 +226,7 @@ def fora(p, d):
     les = d.get('recente', {}).get(p.uid)
     if les and les[0]+faltam(d) < PARADO.get(les[1], 0): return f'lesionado há {les[0]} dias'
     if v and v[3] == 1: return 'suspenso'
+    if v and len(v) > 5 and v[5]: return 'NÃO INSCRITO na competição: inscreve-o'
     # o regresso é uma estimativa: se for no próprio dia, não conto com ele
     if v and len(v) > 4 and v[4] and v[4] >= (d['jogo'].date if d.get('jogo') else d['hoje']): return 'na seleção' + (f' até {v[4]:%d/%m}' if v[4] != datetime.date.max else '')
     for s in () if v and v[3] == 0 else p.suspensions or ():
@@ -272,7 +273,7 @@ def escolher(d):
     custos = {}
     for j, p in enumerate(E):
         if p.uid in pl: custos[p.uid] = [(W[i]*q, q) for i in range(11) if C.fam(p, chaves[i][0]) >= 10 for q in [max(0, val[i][livre[i]]-val[i][j])]]
-    return dict(tipo=tipo, eles=eles, crescer=crescer, custo=custo(onze), custos=custos, planos=pl, E=E, L=L, chaves=chaves, val=val, desc=desc, fora=fora_, livre=livre, livre_v=livre_v, onze=onze, total=total, jovem=jovem)
+    return dict(principal=[p for p in d['meus'] if p.team_id == d['eq']], tipo=tipo, eles=eles, crescer=crescer, custo=custo(onze), custos=custos, planos=pl, E=E, L=L, chaves=chaves, val=val, desc=desc, fora=fora_, livre=livre, livre_v=livre_v, onze=onze, total=total, jovem=jovem)
 
 
 def banco(r, BANCO=BANCO):
@@ -329,9 +330,10 @@ def instrucoes(d, r):
 
 def frase(r):
     """Uma linha para o painel: que adversário é e o que se fez por isso."""
+    por = [p.name for p in r.get('principal', []) if 'NÃO INSCRITO' in r['fora'].get(p.uid, '')]; cauda = '. POR INSCREVER: '+', '.join(por) if por else ''
     f = 'sem dados do adversário' if r['eles'] is None else f"adversário {r['tipo']} (11 melhores {r['eles']:.0f}, nós {sum(r['E'][j].ability.current for j in r['livre'])/11:.0f})"
-    if r['tipo'] == 'FORTE': return f+': força total'
-    return f+': '+('minutos para '+', '.join(r['E'][j].name for j in r['crescer']) if r['crescer'] else 'ninguém do plano cabe sem enfraquecer a equipa')+f", custa {r['custo']:.2f} xG"
+    if r['tipo'] == 'FORTE': return f+': força total'+cauda
+    return f+': '+('minutos para '+', '.join(r['E'][j].name for j in r['crescer']) if r['crescer'] else 'ninguém do plano cabe sem enfraquecer a equipa')+f", custa {r['custo']:.2f} xG"+cauda
 
 
 def calendario(d, r):
@@ -351,6 +353,7 @@ def main(origem, saida):
     C.LUGARES = Path(saida).with_name('escalacao-lugares.txt')      # antes de escolher: posições sem bola lidas do jogo
     vivo = ler_vivo(Path(saida).with_name('escalacao-vivo.txt')); d = origem if isinstance(origem, dict) else ler(origem, vivo)
     hist = Path(saida).with_name('evolucao-habilidade.csv'); dia = d.get('save_de', d['hoje'])
+    d['por_inscrever'] = {u for u, v in (d.get('vivo') or {}).items() if v and len(v) > 5 and v[5]}
     d['planos'] = V.planos(d, V.ler_historico(hist, d['save'], dia), V.ordens(Path(saida).with_name('diretor-accoes.txt'))); r = escolher(d); E, val = r['E'], r['val']; B = banco(r, vagas(d))
     adv = f"{d['adversario'][0] or '?'} ({'casa' if d['adversario'][1] else 'fora'}, {d['jogo'].date:%d/%m})" if d['jogo'] else 'sem jogo marcado'
     n = sum(r['jovem'](E[j]) for j in r['onze'])

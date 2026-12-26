@@ -82,7 +82,7 @@ def planos(d, historico, ordem):
         prio = min(pa-ca, 40)/40*falta*(1 if p.age <= 21 else .85)*(.7+.3*(p.personality.professionalism or 10)/20)
         if subiu is not None and subiu <= 0 and falta > 0: prio *= 1.25
         if o == 'VENDER' or emprestado: prio = 0
-        r[p.uid] = dict(p=p, falta=pa-ca, dif=dif, minutos=m, outros=outros, meta=alvo, prio=min(1, prio), subiu=subiu, desde=antes[0] if antes else None, ordem=o, emprestado=emprestado)
+        r[p.uid] = dict(p=p, falta=pa-ca, dif=dif, minutos=m, outros=outros, meta=alvo, prio=min(1, prio), subiu=subiu, desde=antes[0] if antes else None, ordem=o, emprestado=emprestado, por_inscrever=p.uid in d.get('por_inscrever', ()))
     return r
 
 
@@ -111,6 +111,7 @@ def destino(x, custos):
     """O que fazer com ele. custos = um (xG, pontos) por cada posto onde ele joga, ou None se não tem lugar na tática."""
     p = x['p']
     if x['emprestado']: return f"emprestado a {p.team_club_name or p.club_name or 'outro clube'}, {x['outros']} min"
+    if x.get('por_inscrever'): return 'NÃO INSCRITO: não pode jogar até o inscreveres'
     if x['ordem'] == 'VENDER': return 'o diretor quer vendê-lo, não gasto minutos com ele'
     if x['subiu'] is not None and x['subiu'] <= 0 and x['prio'] == 0: return 'joga o suficiente e não sobe: rever o treino'
     if x['prio'] == 0: return 'já joga o suficiente'

@@ -12,6 +12,10 @@ internal static class AusenciaRegra
     public const uint Codigo = 1264677706u, Aviso = 909657683u;       // campos de cada sinal ao lado do nome
     const long Selecao = 5; const string EntraveSelecao = "2";       // vistos no jogo em 15/01/2028 (o entrave 4 é só a idade nas equipas jovens)
 
+    /// v1.29.2: "Não Inscrito": o jogo deixa pô-lo na tática mas não o deixa jogar (Araki, 0 minutos em dois jogos, janeiro de 2028).
+    public static bool PorInscrever(IEnumerable<long?> codigos) => codigos.Contains(NaoInscrito);
+    const long NaoInscrito = 19;
+
     /// "0" = não está; a data de regresso (dd/MM/yyyy), se o jogo a disser; "1" = está, sem data.
     public static string NaSelecao(string entrave, IEnumerable<(long? Codigo, string Aviso)> sinais)
     {
