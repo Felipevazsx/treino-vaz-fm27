@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.29.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.29.1")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -783,7 +783,7 @@ public class Painel : MonoBehaviour
         if (Escalacao.ACalcular) { porNoFim = true; status = "Onze: a acabar de ler o save, ponho a equipa assim que terminar..."; return; }
         if (Contratacoes.ARodar) { status = "Onze: espera que as contratações acabem de ler o save e clica outra vez."; return; }
         long save = Escalacao.SaveMaisRecente();
-        if (save != 0 && save == Escalacao.SaveLido && Escalacao.Lista.Count > 0 && (!Plugin.InstruirRival || File.Exists(Path.Combine(Plugin.Pasta, "escalacao-adversario.txt"))))
+        if (save != 0 && save == Escalacao.SaveLido && Escalacao.Lista.Count > 0 && Escalacao.ContaAtual() && (!Plugin.InstruirRival || File.Exists(Path.Combine(Plugin.Pasta, "escalacao-adversario.txt"))))
         {
             status = "Onze: a ver se a sugestão ainda é a de hoje...";
             Semana.LerHoje(d =>
@@ -861,7 +861,7 @@ public class Painel : MonoBehaviour
         if (save == 0 || save == saveVisto || ocupado || Escalacao.ACalcular || Contratacoes.ARodar) return;
         if (System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - save < 4000) return;      // ainda pode estar a gravar
         saveVisto = save;
-        if (save != Escalacao.SaveLido) CalcularOnze(false);
+        if (save != Escalacao.SaveLido || !Escalacao.ContaAtual()) CalcularOnze(false);
     }
 
     // ---------------- v1.16.0: diretor ----------------

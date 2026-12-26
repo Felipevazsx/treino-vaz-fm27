@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.29.1 (26/12/2026)
+
+**Refazer o onze quando a conta é mais nova do que a sugestão guardada.** Na primeira abertura da 1.29.0, com o mesmo save, dia e tática, o botão ESCALAR ONZE reaproveitou a sugestão da versão anterior e o plano de evolução nunca foi escrito. Agora a sugestão só é reaproveitada se for mais recente do que os scripts e se o plano existir.
+
 ## 1.29.0 (26/12/2026)
 
 **Plano de evolução e rotação conforme a força do adversário.** Os jovens com mais potencial cresciam pouco porque quase não jogavam: jogavam sempre os melhores, fosse quem fosse o adversário. Agora cada jogador até aos 24 anos tem uma meta de minutos e um destino (onze, banco, camadas jovens ou empréstimo). Contra adversários fortes joga a força total, sem a regra dos três jovens; contra médios entram até 2 jogadores do plano e contra fáceis até 4, sempre com um limite de xG perdido por jogo e de diferença para o titular. A mentoria e a promoção dão prioridade a quem tem mais a crescer. Cada save deixa uma fotografia da habilidade para se ver quem sobe. As metas e as fronteiras são escolhas, não foram medidas.

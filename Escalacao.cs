@@ -27,6 +27,19 @@ internal static class Escalacao
         try { string f = Path.Combine(Plugin.Pasta, "escalacao-datas.txt"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == dia); } catch { return false; }
     }
 
+    /// v1.29.1: a sugestão guardada foi feita por esta versão da conta? Se os scripts são mais novos ou falta o plano, é preciso refazê-la.
+    public static bool ContaAtual()
+    {
+        try
+        {
+            string painel = Path.Combine(Plugin.Pasta, "escalacao-painel.txt");
+            if (!File.Exists(painel) || !File.Exists(Path.Combine(Plugin.Pasta, "evolucao-painel.txt"))) return false;
+            var feita = File.GetLastWriteTimeUtc(painel);
+            return Directory.GetFiles(Path.GetDirectoryName(Script), "*.py").All(f => File.GetLastWriteTimeUtc(f) <= feita);
+        }
+        catch { return false; }
+    }
+
     /// Hora do save mais recente (o mesmo que o script escolhe), ou 0.
     public static long SaveMaisRecente()
     {
