@@ -145,6 +145,7 @@ def main(origem, saida):
         s = 'fica'
         if fora(p): s = 'emprestado'
         elif not do_clube: s = 'é de outro clube'
+        elif p.name in PISO: s = 'OUVIR'; G[s].append((val, f"{p.name} ({p.age}): só acima de {reais(PISO[p.name]/TAXA)}, fora da lista"))
         elif na_lista(p): s = 'NA LISTA'; G['LISTA'].append((val, f"{p.name}: vale {reais(val)}, não aceitar menos de {reais(val*.9)}"+(' (ATENÇÃO: é do melhor onze)' if p.uid in tit else '')))
         elif p.uid not in tit and lugar > 2*vagas and not futuro and (p.age or 0) >= 20 and mn < .35*ref and val*TAXA >= 3e6: s = 'VENDER'; G[s].append((val, f"{p.name} ({p.age}), vale {reais(val)}: " + (f"é o {lugar}º para {g.lower()}, só há {vagas} lugar{'es' if vagas > 1 else ''}" if g else 'não tem lugar na tática')+'; há melhores para o lugar'))
         elif futuro and p.uid not in tit and lugar > vagas+1 and (p.age or 99) <= 23 and 95 <= p.ability.current < 120 and mn < .35*ref:
@@ -152,7 +153,7 @@ def main(origem, saida):
         elif val*TAXA >= 3e7:
             ganho = compra(P, P.forca([q for q in P.el if q is not p])[1], cand, val*.5*TAXA/1e6, 2)[0]-perda
             if p.uid not in tit and ganho > .08: s = 'OUVIR'; G[s].append((val, f"{p.name} ({p.age}): só acima de {reais(val*1.25)}; não está no melhor onze"))
-        if do_clube and s in ('VENDER', 'EMPRESTAR') and not fora(p): ordens.append((p, s))
+        if do_clube and not fora(p) and (s in ('VENDER', 'EMPRESTAR') or p.name in PISO): ordens.append((p, 'TIRAR' if p.name in PISO else s))      # quem tem piso nunca vai para a lista: estar lá baixa o preço
         if do_clube: M.append((p, *minimo(p, s, p.uid in tit or mn >= .35*ref > 0, futuro)))
         if do_clube and not fora(p) and meses is not None and meses <= 14 and s not in ('VENDER', 'NA LISTA') and (p.uid in tit or futuro or lugar <= 2*vagas): G['RENOVAR'].append((perda*1000+p.ability.current, f"{p.name} ({p.age}): contrato acaba em {c.end:%m/%Y}" + (', é do melhor onze' if p.uid in tit else '')))
         if p.uid in tit and do_clube and mn < 300 and hoje.month in (10, 11, 12, 1, 2, 3, 4): G['USAR'].append((perda, f"{p.name}: está no melhor onze e só tem {mn} minutos"))

@@ -1,0 +1,47 @@
+# Treino Vaz
+
+Plugin para o Football Manager 27 que trata, em segundo plano, de parte do trabalho da equipa técnica: treino, conversas, onze, instruções ao adversário e listas de transferências.
+
+É um projeto pessoal, em português, feito para uma carreira real. Não tem ligação à Sports Interactive nem à SEGA.
+
+## O que faz
+
+| Área | O que acontece |
+|---|---|
+| Treino | Escolhe foco, intensidade e função de cada jogador e monta a semana |
+| Conversas | Elogia ou critica o treino conforme as notas |
+| Onze | No dia do jogo escolhe onze e banco com a condição e as lesões do momento |
+| Adversário | Dá instruções de pressão, marcação e desarme aos jogadores rivais |
+| Diretor | Faz um relatório semanal: quem vender, emprestar, renovar ou contratar |
+| Propostas | Responde às propostas por jogadores do clube, com um mínimo por jogador |
+
+O plugin nunca grava o jogo.
+
+## Como está organizado
+
+- `*.cs`: o plugin (BepInEx, C#). `Plugin.cs` é a entrada; `Dados.cs` lê e escreve valores do jogo.
+- `escalacao/escalar.py`: calcula o onze a partir do save.
+- `diretor/`: relatório semanal e ordens de venda e empréstimo.
+- `contratacoes/contratar.py`: procura reforços para a tática ativa.
+
+## Compilar
+
+Precisas do Football Manager 27 com BepInEx (IL2CPP) já aberto uma vez, e do SDK do .NET.
+
+```
+dotnet build -c Release -p:FMDir="C:\caminho\do\Football Manager 27"
+```
+
+Copia `bin/Release/net6.0/TreinoVaz.dll` para `BepInEx/plugins/TreinoVaz/`.
+
+Os scripts Python usam a biblioteca `fmsave` e módulos do FM27 Tactics Lab, que **não** estão aqui por serem de outros autores. Sem eles o treino funciona, mas o onze e o diretor não. Os caminhos por omissão (`C:\FM27\...`) mudam-se no ficheiro de configuração do plugin.
+
+## O que está provado e o que não está
+
+- Provado no jogo: treino, conversas, onze e banco, instruções ao adversário, pôr e tirar jogadores da lista de venda.
+- Por provar no jogo: respostas automáticas a propostas, lista de empréstimos e a troca rápida de jogadores da 1.24.0.
+- Os pesos do nível de cada jogador são estimativas, não valores oficiais do jogo.
+
+## O que não está neste repositório
+
+Saves, dados extraídos do jogo, DLL compiladas e caminhos pessoais. As versões estão explicadas no [CHANGELOG](CHANGELOG.md).

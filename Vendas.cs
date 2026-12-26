@@ -38,6 +38,8 @@ internal static class Vendas
         var l = new Il2CppSystem.Collections.Generic.List<InteropReference.Pair>(); foreach (var (id, v) in p) l.Add(Par(id, v)); return l;
     }
 
+    // números das opções, vistos no jogo em 26/12: venda 0/1; empréstimo 0 = sem estatuto, 2 = disponível, 64 = indisponível
+    static long Alvo(Ordem o) => !o.Por ? 0 : o.Emprestimo ? 2 : 1;
     static string Situacao(TypedValue v) => Texto(Campo(Campo(v, CSituacao), CRotulo)) ?? "?";
 
     /// soVer = abre as folhas, diz o que faria e não confirma nada.
@@ -50,7 +52,14 @@ internal static class Vendas
         {
             var r = Pegar(v, raiz); long? car = RefCampo(r, CCarreira), eu = RefCampo(r, CEu), clube = RefCampo(r, CClube);
             if (car == null || eu == null || clube == null) { ACorrer = false; fim("Vendas: o jogo não disse quem é o clube"); return; }
-            Uma(0);
+            // o Girona B e o Sub-19 podem ter número de clube próprio: vale qualquer equipa que o clube treina
+            var nossos = new HashSet<long> { clube.Value };
+            Leitor.Equipes(eqs =>
+            {
+                string q = NovoEscopo(); for (int i = 0; i < eqs.Count; i++) Segurar($"{q}.T{i}.team", eqs[i].Ref);
+                var cs = eqs.Select((_, i) => $"{q}.T{i}.team.Club").ToList();
+                LerTodos(cs, w => { foreach (var c in cs) if (RefCampo(Pegar(w, c), CId) is long n) nossos.Add(n); Plugin.Log.LogInfo("[Treino] vendas, clubes nossos: " + string.Join(", ", nossos)); Uma(0); });
+            });
             void Uma(int i)
             {
                 if (i >= ordens.Count) { ACorrer = false; fim(string.Join("  |  ", notas)); return; }
@@ -68,19 +77,19 @@ internal static class Vendas
                     Plugin.Log.LogInfo($"[Treino] vendas, folha de {quem} ({o.O}): situação={agora}; valor={Descrever(Pegar(w, val))}; opções={Descrever(Pegar(w, opc))}");
                     // o número tem de ser mesmo este jogador e ele tem de ser nosso
                     if (quem != o.Nome) { Nota($"não mexi em {o.Nome}: o número é de {quem}"); Seguinte(); return; }
-                    if (RefCampo(Pegar(w, clb), CId) != clube) { Nota($"não mexi em {quem}: não é nosso"); Seguinte(); return; }
-                    bool listado = agora.StartsWith("Listado");
+                    if (RefCampo(Pegar(w, clb), CId) is not long dono || !nossos.Contains(dono)) { Nota($"não mexi em {quem}: não é nosso ({Descrever(Pegar(w, clb))})"); Seguinte(); return; }
+                    bool listado = Numero(Campo(Pegar(w, val), CNumero)) is long at ? at == (o.Emprestimo ? 2 : 1) : agora.StartsWith("Listado");
                     if (listado == o.Por) { Seguinte(); return; }                       // já está como deve
-                    var linha = linhas.FirstOrDefault(x => Numero(Campo(x, CNumero)) == (o.Por ? 1 : 0));
+                    var linha = linhas.FirstOrDefault(x => Numero(Campo(x, CNumero)) == Alvo(o));
                     string rot = Texto(Campo(linha, CTexto)) ?? "";
-                    if (linha == null || o.Por && rot.IndexOf("lista", StringComparison.OrdinalIgnoreCase) < 0) { Nota($"não consegui {o.O.ToLower()} {quem}: opção não encontrada"); Seguinte(); return; }
+                    if (linha == null || o.Por && rot.IndexOf(o.Emprestimo ? "Disponível" : "lista", StringComparison.Ordinal) < 0) { Nota($"não consegui {o.O.ToLower()} {quem}: opção não encontrada"); Seguinte(); return; }
                     if (soVer) { Nota($"faria: {quem} -> {rot}"); Seguinte(); return; }
                     if (Partida.Impede() is string porque) { Nota($"não mexi em {quem}: {porque}", false); Seguinte(); return; }
                     Escutar(val, _ => { }, 6f);
                     Segurar(val, linha, 0f);
                     Depois(0.6f, () => LerTodos(new[] { val }, z =>
                     {
-                        if (Numero(Campo(Pegar(z, val), CNumero)) is long n && n != (o.Por ? 1 : 0)) { Nota($"não consegui {o.O.ToLower()} {quem}: a escolha não pegou"); Seguinte(); return; }
+                        if (Numero(Campo(Pegar(z, val), CNumero)) is long n && n != Alvo(o)) { Nota($"não consegui {o.O.ToLower()} {quem}: a escolha não pegou"); Seguinte(); return; }
                         try { GameSubsystems.Get<GameInteropSubsystem>().SendEvent(Confirmar, folha, TypedValue.Create<NullReference>(NullReference.Instance)); }
                         catch (Exception x) { Nota($"não consegui {o.O.ToLower()} {quem}: {x.Message}"); Seguinte(); return; }
                         Depois(1.5f, () =>
@@ -88,7 +97,7 @@ internal static class Vendas
                             string f = NovoEscopo(); Segurar(f + ".person", pessoa); string est2 = $"{f}.person.{(o.Emprestimo ? "LoanStatusDetails" : "TransferStatusDetails")}";
                             LerTodos(new[] { est2 }, k =>
                             {
-                                string s = Situacao(Pegar(k, est2)); bool feito = s.StartsWith("Listado") == o.Por;
+                                string s = Situacao(Pegar(k, est2)); bool feito = o.Emprestimo ? s != agora && s != "?" : s.StartsWith("Listado") == o.Por;
                                 Nota(feito ? o.O switch { "VENDER" => $"{quem} posto à venda", "EMPRESTAR" => $"{quem} posto na lista de empréstimos", _ => $"{quem} saiu da lista" } : $"{quem}: o jogo não registou ({s})");
                                 Seguinte();
                             });

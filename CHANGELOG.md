@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.24.1 (26/12/2026)
+
+**Empréstimos, equipa B e jogadores com preço mínimo.** O empréstimo usa a opção 2 do jogo e não a 1, por isso falhava sempre. Os jogadores da equipa B passam a contar como do clube. Quem tem preço mínimo definido nunca vai para a lista, porque estar listado baixa o preço. Pôr e tirar da lista de venda ficou confirmado no jogo; o empréstimo ainda não.
+
 ## 1.24.0 (26/12/2026)
 
 **Escalação muito mais rápida.** O save lido fica guardado e só se volta a ler quando muda: a conta do onze caiu de 55 para 4,4 segundos com o mesmo resultado. As trocas seguem todas e são confirmadas no fim. Em dia de jogo o treino espera pelo onze, porque antes passava à frente e a partida abria primeiro. O diretor e as contratações partilham uma só leitura (de 93 para 62 segundos).

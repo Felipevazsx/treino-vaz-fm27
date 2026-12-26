@@ -29,7 +29,7 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.24.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.24.1")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
