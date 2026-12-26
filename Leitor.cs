@@ -164,8 +164,8 @@ internal static class Leitor
     public static int Paralelo = 6;       // v1.9.0: jogadores lidos ao mesmo tempo (antes: um por vez)
     public static bool SemConversas;      // v1.9.0: na verificação e na repetição só da semana não preciso da oferta de conversa
 
-    /// so = ler apenas estes jogadores (null = todos).
-    public static void Jogadores(Equipe eq, Action<List<Jogador>> pronto, HashSet<long> so = null)
+    /// so = ler apenas estes jogadores (null = todos). antecipada = leitura feita enquanto outra coisa corre: não mexe na barra de progresso.
+    public static void Jogadores(Equipe eq, Action<List<Jogador>> pronto, HashSet<long> so = null, bool antecipada = false)
     {
         string e = NovoEscopo();
         Segurar(e + ".team", eq.Ref);
@@ -179,7 +179,7 @@ internal static class Leitor
             var saida = new Jogador[pessoas.Count];   // mantém a ordem do jogo mesmo lendo vários ao mesmo tempo
             int seguinte = 0, lidos = 0;
             Plugin.Log.LogInfo($"[Treino] {eq.Nome}: {pessoas.Count} jogadores para ler");
-            ProgN = 0; ProgT = pessoas.Count;
+            if (!antecipada) { ProgN = 0; ProgT = pessoas.Count; }
             if (pessoas.Count == 0) { pronto(new List<Jogador>()); return; }
             for (int k = 0; k < Math.Clamp(Paralelo, 1, 12); k++) Proximo();
 
@@ -266,7 +266,7 @@ internal static class Leitor
                     }
                     LerAtributos(s, Of("PlayerTraining.TrainingPosition.TargetRole"), j, () =>
                     {
-                        saida[n] = j; ProgN = ++lidos;
+                        saida[n] = j; lidos++; if (!antecipada) ProgN = lidos;
                         if (lidos == pessoas.Count) pronto(saida.ToList());
                         else Dados.Depois(0f, Proximo);
                     });

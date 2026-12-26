@@ -158,6 +158,10 @@ internal static class Carreira
 internal static class Leitura
 {
     public const int MinimoAtributos = 40;       // o jogo dá 49
+    /// v1.31.0: a leitura feita enquanto o ecrã muda só serve se nenhum destes campos faltar.
+    public static bool Completa(long id, bool semDefeito, int condicao, double? nota, int intensidades, bool podeFoco, int focos, int posicoes, bool relatorio, bool conversas, params string[] textos)
+        => id != 0 && semDefeito && condicao >= 0 && nota.HasValue && intensidades >= 4 && (!podeFoco || focos > 0) && posicoes > 0 && relatorio && conversas && textos.All(t => !string.IsNullOrWhiteSpace(t));
+
     /// null = leitura boa; senão, o que está mal.
     public static string Defeito(string nome, IReadOnlyCollection<int> valores)
     {

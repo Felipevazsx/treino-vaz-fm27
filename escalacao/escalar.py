@@ -4,7 +4,9 @@ Regras do treinador: contra adversário forte jogam os melhores, sem exceções;
 e entram jogadores do plano de evolução (evolucao.py) enquanto a perda de força couber no limite. Quem já tem minutos no time principal leva vantagem.
 Nível do posto = o do contratar.py (habilidade atual + posição + atributos da função) menos os descontos de estado abaixo.
 Os descontos são estimativas minhas, não medidas no motor."""
-import sys, os, collections, itertools, datetime, warnings, json, pickle, shutil, subprocess, tempfile, time
+import sys, os
+import arranque      # antes dos outros: evita compilar a biblioteca padrão em cada arranque
+import gc, collections, itertools, datetime, warnings, json, pickle, shutil, subprocess, tempfile, time
 from types import SimpleNamespace
 from pathlib import Path
 warnings.simplefilter('ignore')
@@ -58,10 +60,27 @@ def guardar(ch, d, j):
     except Exception as e: print('cache:', e, file=sys.stderr)
 
 
+def _repor_depressa():
+    """Cada jogador guardado são dezenas de campos e o dataclasses volta a procurar a lista deles por objeto. Aqui a lista é vista uma vez por classe."""
+    import dataclasses
+    for nome, m in list(sys.modules.items()):
+        if not nome.startswith('fmsave.models'): continue
+        for c in list(vars(m).values()):
+            if not isinstance(c, type) or getattr(c.__dict__.get('__setstate__'), '__name__', '') != '_dataclass_setstate': continue
+            n = [f.name for f in dataclasses.fields(c)]
+            if not n: continue
+            g = {f'd{i}': getattr(c, x).__set__ for i, x in enumerate(n)}
+            exec('def repor(o, e):\n '+', '.join(f'v{i}' for i in range(len(n)))+', = e\n'+''.join(f' d{i}(o, v{i})\n' for i in range(len(n))), g)
+            c.__setstate__ = g['repor']
+
+
 def guardado(ch):
     try:
-        import desktop_save_compat; desktop_save_compat.install()
-        with open(CACHE, 'rb') as f: return pickle.load(f) if pickle.load(f) == ch else None
+        with open(CACHE, 'rb') as f:
+            if pickle.load(f) != ch: return None      # save novo: nem vale a pena carregar o resto
+            import desktop_save_compat; desktop_save_compat.install()
+            import fmsave.models; _repor_depressa()
+            return pickle.load(f)
     except Exception: return None
 
 
@@ -130,6 +149,14 @@ def _ler_save(origem):
     return m, d, g
 
 
+def _so_estes(ids):
+    """As estatísticas da época só fazem falta para os nossos: sem isto o leitor monta 275 mil linhas para se usarem umas dezenas."""
+    from fmsave import _save
+    montar = getattr(_save.build_season_stats, '_todos', _save.build_season_stats)
+    def nossos(andar, corpo, jogadores, *a): return montar(andar, corpo, {k: v for k, v in jogadores.items() if v.uid in ids}, *a)
+    nossos._todos = montar; _save.build_season_stats = nossos
+
+
 def _jogadores(caminho):
     import desktop_save_compat; desktop_save_compat.install()
     import fmsave
@@ -146,7 +173,7 @@ def _jogadores(caminho):
         meus = [p for p in todos if p.club_uid == eu.uid or p.team_id == eq]
         cedidos = [p for p in todos if p.on_loan and p.loan_parent_club_uid == eu.uid and p not in meus]
         ids = {p.uid for p in meus+cedidos}
-        minutos, minutos_fora = {}, collections.Counter()
+        minutos, minutos_fora = {}, collections.Counter(); _so_estes(ids)
         for x in s.player_season_stats():
             if x.player_uid not in ids or str(x.kind) != 'overall': continue
             if x.team_id != eq: minutos_fora[x.player_uid] += x.minutes or 0
@@ -401,6 +428,7 @@ def main(origem, saida):
 
 
 if __name__ == '__main__':
+    gc.disable()      # processo curto que cria milhões de objetos e quase nenhum lixo: procurá-lo só gasta tempo
     if sys.argv[1] == '--jogo': sys.stdout.buffer.write(json.dumps(_jogo(sys.argv[2])).encode()); sys.exit()
     if Path(sys.argv[2]).name == 'escalacao-aquecer.txt':      # só deixa o save lido, não mexe na sugestão
         CACHE = Path(sys.argv[2]).with_name('escalacao-cache.pkl'); ler(sys.argv[1]); sys.exit()

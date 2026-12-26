@@ -95,6 +95,10 @@ namespace TreinoVaz
             var bons = Enumerable.Repeat(10, 49).ToList();
             Ver(Leitura.Defeito("Ana", bons) == null, "leitura completa é aceite");
             Ver(Leitura.Defeito("?", bons) != null && Leitura.Defeito("Ana", new List<int>()) != null, "sem nome ou sem atributos é recusada");
+            bool Leu(long id = 7, bool bom = true, int cond = 90, double? nota = 7, int intens = 5, bool podeFoco = true, int focos = 9, int pos = 14, bool rel = true, bool conv = true, string foco = "Passe")
+                => Leitura.Completa(id, bom, cond, nota, intens, podeFoco, focos, pos, rel, conv, foco, "Normal");
+            Ver(Leu() && Leu(podeFoco: false, focos: 0), "leitura antecipada completa serve");
+            Ver(!Leu(id: 0) && !Leu(bom: false) && !Leu(cond: -1) && !Leu(nota: null) && !Leu(intens: 0) && !Leu(focos: 0) && !Leu(pos: 0) && !Leu(rel: false) && !Leu(conv: false) && !Leu(foco: "") && !Leu(foco: null), "leitura antecipada com um campo em falta é relida");
             Ver(Leitura.Defeito("Ana", bons.Skip(1).Append(0).ToList()) != null, "um atributo a zero é recusado");
             Ver(Fisio.Corrige(true, 3, 2, 10001, 0) && Fisio.Corrige(true, 2, 1, 10000, 1), "fisio recusa Dupla ou Normal acabadas de pôr: desce logo");
             Ver(!Fisio.Corrige(false, 3, 2, 10001, 0), "não mexe no que o plugin não mudou neste ciclo");

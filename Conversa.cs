@@ -97,6 +97,7 @@ internal static class Conversa
         public string Antes, Ultimo; public float RespondeuEm; public int Passos;
         public List<long> Respostas = new(); public bool Fim;
         public int Tentativa; public List<string> Vistas = new();
+        public float MudouEm; public bool Repetida;
     }
 
     static readonly Queue<Tarefa> fila = new();
@@ -135,7 +136,12 @@ internal static class Conversa
             Escutar(t.Caminho + ".Actions.PrimaryNpcWithActions", _ => { }, 30f);
             Ler(t, (fala, npc) =>
             {
-                if (fala == null || npc == null) { Terminar(t, "não abriu a conversa"); return; }
+                if (fala == null || npc == null)
+                {
+                    // v1.31.0: ainda não se disse nada, por isso repetir é seguro; antes desistia logo deste jogador
+                    if (!t.Repetida) { t.Repetida = true; Depois(0.6f, () => Abrir(t)); return; }
+                    Terminar(t, "não abriu a conversa"); return;
+                }
                 Record r = null;
                 foreach (var v in Aceitaveis(t.Tipo)) { r ??= ComValor(npc, v); }
                 if (r == null)
@@ -169,12 +175,15 @@ internal static class Conversa
         }, 1.5f);
     }
 
+    // v1.31.0: olha mais vezes e passa logo ao seguinte. As garantias são as mesmas: 0,3 s no mínimo e a resposta parada há 0,1 s
+    const float Espreitar = 0.05f, Parada = 0.1f;
+
     static void Responder(Tarefa t, SpeakToReference fala, Record npc, Record resposta)
     {
         t.Antes = t.Ultimo = Estado(npc);
-        t.RespondeuEm = Time.unscaledTime;
+        t.RespondeuEm = t.MudouEm = Time.unscaledTime;
         Enviar(fala, npc, resposta);
-        Depois(0.1f, () => Seguir(t));
+        Depois(Espreitar, () => Seguir(t));
     }
 
     static void Seguir(Tarefa t)
@@ -184,9 +193,10 @@ internal static class Conversa
             if (fala == null || npc == null) { Terminar(t, "conversa sumiu"); return; }
             string agora = Estado(npc);
             float esperou = Time.unscaledTime - t.RespondeuEm;
-            bool pronto = esperou >= 1.8f || (agora == t.Ultimo && agora != t.Antes && esperou >= 0.3f);
+            if (agora != t.Ultimo) t.MudouEm = Time.unscaledTime;
+            bool pronto = esperou >= 1.8f || (agora != t.Antes && esperou >= 0.3f && Time.unscaledTime - t.MudouEm >= Parada);
             t.Ultimo = agora;
-            if (!pronto) { Depois(0.1f, () => Seguir(t)); return; }
+            if (!pronto) { Depois(Espreitar, () => Seguir(t)); return; }
             if (agora == t.Antes || ++t.Passos > 6) { Sair(fala, npc); Terminar(t, "não terminou"); return; }
             var opcoes = Respostas(npc).ToList();
             if (opcoes.Count == 0)
@@ -214,7 +224,7 @@ internal static class Conversa
         string linha = $"  {t.J.Nome}: {Nome(t.Tipo)} → " + (problema == null ? "feito " + reacao : "NÃO FEITO (" + problema + ")");
         Plugin.Log.LogInfo("[Treino] " + linha.Trim());
         try { aoTerminarCada?.Invoke(linha); } catch { }
-        Depois(0.2f, Proxima);
+        Depois(Espreitar, Proxima);
     }
 
     // ---------------- ajudantes ----------------

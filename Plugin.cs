@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.30.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.31.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -497,7 +497,47 @@ public class Painel : MonoBehaviour
             bool mentoriaFeita = false;
             Equipe eqPrincipal = null; List<Jogador> jogsPrincipal = null; bool principalOk = false;
             int promovidos = 0;
+            float inicioConversas = 0;
+            var lidas = new Dictionary<int, Lida>();
             Proxima(0);
+
+            // v1.31.0: a equipa seguinte lê-se enquanto o calendário desta abre; na verificação (só leitura) lêem-se duas ao mesmo tempo.
+            // A leitura antecipada só vale se vier completa: o que faltar é relido com o jogo sossegado, como antes.
+            HashSet<long> Quem(int i) => !verificando || verificarTudo ? null : mudados.TryGetValue(lista[i].Id, out var s) ? s : new HashSet<long>();
+            Lida Pedir(int i, bool antecipada)
+            {
+                if (i >= lista.Count) return null;
+                if (lidas.TryGetValue(i, out var ja)) return ja;
+                var so = Quem(i);
+                if (so != null && so.Count == 0) return null;       // nada mudou nesta equipa
+                var r = lidas[i] = new Lida { Antecipada = antecipada, Inicio = Time.unscaledTime };
+                Tatica.Lugares(lista[i], (lugares, info) => Leitor.Jogadores(lista[i], jogs =>
+                {
+                    r.Lugares = lugares; r.Info = info; r.Jogs = jogs; r.Pronta = true; r.Demorou = Time.unscaledTime - r.Inicio;
+                    var e = r.Espera; r.Espera = null; e?.Invoke();
+                }, so, antecipada));
+                return r;
+            }
+            void Quando(Lida r, Action a) { if (r == null || r.Pronta) a(); else r.Espera += a; }
+            void Receber(int i, Action<List<Lugar>, string, List<Jogador>> usar)
+            {
+                float t0 = Time.unscaledTime;
+                var r = Pedir(i, false);
+                Quando(r, () =>
+                {
+                    void Usar(string nota) { Plugin.Log.LogInfo($"[Treino] TEMPO: {lista[i].Nome}, leitura {r.Demorou:0.0} s, à espera dela {Time.unscaledTime - t0:0.0} s{nota}."); usar(r.Lugares, r.Info, r.Jogs); }
+                    if (!r.Antecipada) { Usar(""); return; }
+                    var maus = r.Jogs.Where(j => !Leu(j)).ToList();
+                    if (r.Jogs.Count == 0 || r.Jogs.Count < (Quem(i)?.Count ?? 0) || r.Lugares.Count != 11 || maus.Any(j => j.PessoaId == 0))
+                    { lidas.Remove(i); r = Pedir(i, false); Quando(r, () => Usar(" (lida outra vez: a antecipada veio incompleta)")); return; }
+                    if (maus.Count == 0) { Usar(" (antecipada)"); return; }
+                    Leitor.Jogadores(lista[i], outra =>
+                    {
+                        foreach (var j in outra) { int k = r.Jogs.FindIndex(x => x.PessoaId == j.PessoaId); if (k >= 0) r.Jogs[k] = j; }
+                        Usar($" (antecipada, {maus.Count} relidos)");
+                    }, maus.Select(j => j.PessoaId).ToHashSet());
+                });
+            }
 
             void Proxima(int i)
             {
@@ -524,6 +564,7 @@ public class Painel : MonoBehaviour
                         status = $"Conversando com {conversas.Count} jogadores...";
                         conversasTotal = conversas.Count; conversasFeitas = 0;
                         Progresso($"A falar com os jogadores (0/{conversasTotal})...", 60);
+                        inicioConversas = Time.unscaledTime;
                         relatorio.Add("== Resultado das conversas");
                         Conversa.Rodar(Leitor.Humano, conversas, linha =>
                         {
@@ -531,7 +572,7 @@ public class Painel : MonoBehaviour
                             foreach (var (jc, _) in conversas)
                                 if (linha.TrimStart().StartsWith(jc.Nome + ":") && linha.Contains("→ feito")) MemoriaDias.Marcar(jc, "conversa");
                             conversasFeitas++; Progresso($"A falar com os jogadores ({conversasFeitas}/{conversasTotal})...", 60 + 24f * conversasFeitas / Math.Max(1, conversasTotal));
-                        }, () => Concluir());
+                        }, () => { Plugin.Log.LogInfo($"[Treino] TEMPO: {conversasTotal} conversas {Time.unscaledTime - inicioConversas:0.0} s."); Concluir(); });
                         return;
                     }
                     Concluir();
@@ -595,8 +636,8 @@ public class Painel : MonoBehaviour
                 status = $"Lendo {eq.Nome}...";
                 equipaAtual = i;
                 if (trabalhando) Progresso($"A ler {eq.Nome} ({i + 1}/{lista.Count})...", BaseLeitura + LarguraLeitura * i / Math.Max(1, lista.Count));
-                Tatica.Lugares(eq, (lugares, infoTatica) =>
-                Leitor.Jogadores(eq, jogs =>
+                if (verificando) { Pedir(i, false); Pedir(i + 1, true); }
+                Receber(i, (lugares, infoTatica, jogs) =>
                 {
                     PlanoEvolucao.Elenco(jogs.Select(j => j.PessoaId));
                     if (so != null && jogs.Count < so.Count) Auditor.Alertas.Add($"[ATENÇÃO] {eq.Nome}: verificação só achou {jogs.Count} dos {so.Count} jogadores mudados");
@@ -701,14 +742,19 @@ public class Painel : MonoBehaviour
                         }
                         status = $"Abrindo o calendário de {eq.Nome}...";
                         Progresso($"A gravar a semana de {eq.Nome} (o ecrã vai mudar sozinho)...", pct);
-                        Semana.Preparar(eq, ok =>
+                        float abriu = Time.unscaledTime;
+                        var seguinte = Pedir(i + 1, true);
+                        // nomear e gravar a semana só com o jogo sossegado: uma lista de agendas mal lida criava uma agenda repetida
+                        Semana.Preparar(eq, ok => Quando(seguinte, () =>
                         {
+                            Plugin.Log.LogInfo($"[Treino] TEMPO: {eq.Nome}, abrir o calendário {Time.unscaledTime - abriu:0.0} s.");
+                            float gravou = Time.unscaledTime;
                             if (!ok) semanaOk = false;
                             if (!ok) { relatorio.Add($"  SEMANA DE {eq.Nome} NÃO GRAVADA: não consegui abrir o calendário dela. Abre a tela Treino e aplica de novo."); Dados.Depois(0.3f, () => Proxima(i + 1)); return; }
                             GravarSemanas(0);
                             void GravarSemanas(int k)
                             {
-                                if (k >= semanas.Count) { Dados.Depois(0.3f, () => Proxima(i + 1)); return; }
+                                if (k >= semanas.Count) { Plugin.Log.LogInfo($"[Treino] TEMPO: {eq.Nome}, gravar as semanas {Time.unscaledTime - gravou:0.0} s."); Dados.Depois(0.3f, () => Proxima(i + 1)); return; }
                                 var sp = semanas[k];
                                 Semana.Nomear(sp, () =>
                                 {
@@ -719,12 +765,19 @@ public class Painel : MonoBehaviour
                                     Dados.Depois(0.5f, () => GravarSemanas(k + 1));
                                 });
                             }
-                        });
+                        }));
                     });
-                }, so));
+                });
             }
         });
     }
+
+    sealed class Lida { public bool Antecipada, Pronta; public float Inicio, Demorou; public List<Lugar> Lugares; public string Info; public List<Jogador> Jogs; public Action Espera; }
+
+    /// v1.31.0: veio tudo o que as decisões usam? Na dúvida diz que não, e o jogador é relido.
+    static bool Leu(Jogador j) => Leitura.Completa(j.PessoaId, Defeito(j) == null, j.Condicao, j.Nota, j.Intensidades.Count, j.PodeFoco, j.Focos.Count, j.Familiaridade.Count, j.RelatorioLido,
+        Leitor.SemConversas || j.ConversaElogio != null && j.ConversaCritica != null, j.FocoAtual, j.IntensidadeAtual, j.FuncaoTreino, j.FuncaoAlvo, j.Personalidade)
+        && j.RiscoNivel.HasValue && (j.RecomendacaoIntensidade.HasValue || j.IntensidadeAtual.StartsWith("Sem trabalho")) && j.Treino != null && j.EstadoFoco != null && j.EstadoPosicao != null && j.Atributos.Any(a => a.Categoria != "");
 
     bool verTopo, verOnze; string copiado = "";
 
