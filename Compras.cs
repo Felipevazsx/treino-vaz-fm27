@@ -16,7 +16,7 @@ namespace TreinoVaz;
 internal static class Compras
 {
     const uint CTipo = 825307168u, CCarreira = 1198877028u, CId = 1685218662u, CNumero = 1886680684u, CTexto = 1903577654u, CTrava = 1265967226u, CExcede = 829581688u;
-    static readonly string[] DaPessoa = { "Name", "Club", "ContractClub", "CanHumanMakeTransferOffer", "CanBeOfferedContract" };
+    static readonly string[] DaPessoa = { "Name", "Club", "ContractClub", "CanHumanMakeTransferOffer", "CanBeOfferedContract", "TransferValueRange" };
     static readonly string[] DaCompra = { "CanMakeTransferOffer", "TotalTransferCostValue", "TransferBudgetCostValue", "TransferOfferWageBudgetRemainingValue" };
     static readonly string[] DoContrato = { "IsWillingToEnterNegotiations", "Wage", "LoyaltyBonus", "AgentFee", "StartDate", "WeeklyWageComponentInfo", "LoyaltyBonusComponentInfo", "AgentFeeComponentInfo" };
     public static readonly Dictionary<long, string> Vistos = new();     // ficha -> texto para o painel
@@ -64,11 +64,12 @@ internal static class Compras
                     if (RefCampo(dono, CId) is long d0 && d0 == RefCampo(clube, CId)) { Nota(CompraRegra.Veredito.NaoDa, "", "já é nosso"); Seguinte(); return; }
                     bool compra = Ha(dono) && Verdade(P("CanHumanMakeTransferOffer")), contrato = Verdade(P("CanBeOfferedContract"));
                     if (!compra && !contrato) { Nota(CompraRegra.Veredito.NaoDa, "", "o jogo não deixa fazer proposta nem contrato"); Seguinte(); return; }
+                    long? minimo = Numero(Campo(P("TransferValueRange"), 1903577653u)) is long vr && vr > 0 ? (vr >= 1000000000 ? vr / 1000000000 : vr) : null;     // mínimo e máximo no mesmo número
                     // a folha da compra também diz a folga de salários, por isso vem primeiro
                     if (compra) Folha("TransferOfferEditSession", DaCompra, dono, L =>
                     {
                         folga = Numero(L("TransferOfferWageBudgetRemainingValue")) ?? folga;
-                        var (r, t) = CompraRegra.Ver(new CompraRegra.Dados { PodePropor = Verdade(L("CanMakeTransferOffer")), Verba = verba, FolgaSemanal = folga, Total = Numero(L("TotalTransferCostValue")), Agora = Numero(L("TransferBudgetCostValue")) });
+                        var (r, t) = CompraRegra.Ver(new CompraRegra.Dados { PodePropor = Verdade(L("CanMakeTransferOffer")), ValorMin = minimo, AcabaContrato = contrato, Verba = verba, FolgaSemanal = folga, Total = Numero(L("TotalTransferCostValue")), Agora = Numero(L("TransferBudgetCostValue")) });
                         Nota(r, "compra", t);
                         if (contrato) VerContrato(); else Seguinte();
                     });

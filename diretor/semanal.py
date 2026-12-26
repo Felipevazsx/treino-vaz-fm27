@@ -19,11 +19,12 @@ def na_lista(p):
 PISO = {'Yaser Asprilla': 350e6}      # reais: decisão do utilizador, nunca sai por menos
 
 
-def minimo(p, s, titular, futuro):
-    """(% do valor a partir da qual o plugin aceita vender, pode ser emprestado). Quanto mais falta faz, mais caro."""
+def minimo(p, s, titular, futuro, aperto=False):
+    """(% do valor a partir da qual o plugin aceita vender, pode ser emprestado). Quanto mais falta faz, mais caro.
+    aperto = conta negativa e a cair: quem já está na lista sai pelo valor de mercado, mesmo sendo titular."""
     v = (p.transfer_value or 0)*TAXA
-    pct = (60 if v < 1e7 else 90) if s == 'NA LISTA' else 90 if s == 'VENDER' else 200 if futuro else 150 if titular else 125 if s == 'OUVIR' or v >= 3e7 else 100
-    if titular: pct = max(pct, 110)
+    pct = (60 if v < 1e7 else 90) if s == 'NA LISTA' else 90 if s == 'VENDER' else 125 if s == 'OUVIR' else 200 if futuro else 150 if titular else 125 if v >= 3e7 else 100
+    if titular and not (aperto and s == 'NA LISTA'): pct = max(pct, 110)
     if p.name in PISO: pct = max(pct, round(100*PISO[p.name]/v)+1) if v else 999
     return pct, s == 'EMPRESTAR'
 
@@ -154,7 +155,7 @@ def main(origem, saida):
             ganho = compra(P, P.forca([q for q in P.el if q is not p])[1], cand, val*.5*TAXA/1e6, 2)[0]-perda
             if p.uid not in tit and ganho > .08: s = 'OUVIR'; G[s].append((val, f"{p.name} ({p.age}): só acima de {reais(val*1.25)}; não está no melhor onze"))
         if do_clube and not fora(p) and (s in ('VENDER', 'EMPRESTAR') or p.name in PISO): ordens.append((p, 'TIRAR' if p.name in PISO else s))      # quem tem piso nunca vai para a lista: estar lá baixa o preço
-        if do_clube: M.append((p, *minimo(p, s, p.uid in tit or mn >= .35*ref > 0, futuro)))
+        if do_clube: M.append((p, *minimo(p, s, p.uid in tit or mn >= .35*ref > 0, futuro, bool(ritmo and ritmo < 0 and f.balance < 0))))
         if do_clube and not fora(p) and meses is not None and meses <= 14 and s not in ('VENDER', 'NA LISTA') and (p.uid in tit or futuro or lugar <= 2*vagas): G['RENOVAR'].append((perda*1000+p.ability.current, f"{p.name} ({p.age}): contrato acaba em {c.end:%m/%Y}" + (', é do melhor onze' if p.uid in tit else '')))
         if p.uid in tit and do_clube and mn < 300 and hoje.month in (10, 11, 12, 1, 2, 3, 4): G['USAR'].append((perda, f"{p.name}: está no melhor onze e só tem {mn} minutos"))
         a = ant.get('ca', {}).get(str(p.uid)); dif = f" ({p.ability.current-a:+d})" if a and a != p.ability.current else ''

@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.27.1 (26/12/2026)
+
+**Vender ao valor de mercado com a conta negativa e não acreditar em preços simbólicos.** Um titular já posto à venda só saía por 110% do valor, enquanto o relatório dizia 90%: com a conta negativa e a cair, passa a valer 90%. Quem o relatório manda ouvir propostas passa a ter o mesmo mínimo nos dois lados (125%). Provado no jogo, o custo real das compras mostrou outro erro: a folha abre com um valor simbólico em alguns jogadores (R$1,7M por quem vale pelo menos R$120M). Agora conta o mínimo da avaliação, menos em quem acaba contrato. Inclui três testes. A correção dos preços ainda está por ver no jogo.
+
 ## 1.27.0 (26/12/2026)
 
 **Custo real das compras, só para ver.** O botão VER CUSTO REAL lê a proposta de compra e o contrato de cada sugestão e diz se cabe na verba e na folga de salários. Não envia nada ao jogo. Tem contas próprias porque o aviso de orçamento do jogo disse que R$132,5M cabiam numa verba de zero. Um jogador em fim de contrato deixa de aparecer como 'de graça': conta o prémio de assinatura, o agente e o que a direção não autoriza. Com um dado em falta nunca diz que cabe. Inclui oito testes. Ainda por ver no jogo.

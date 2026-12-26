@@ -100,7 +100,7 @@ namespace TreinoVaz
             Ver(!Fisio.Corrige(false, 3, 2, 10001, 0), "não mexe no que o plugin não mudou neste ciclo");
             Ver(!Fisio.Corrige(true, 3, 2, null, 0) && !Fisio.Corrige(true, 1, 2, 10001, 0) && !Fisio.Corrige(true, 4, 2, 10001, 0), "sem pedido do fisio, a subir ou em repouso médico não mexe");
             Ver(!Fisio.Corrige(true, 2, 1, 10000, 2), "no máximo duas descidas por jogador, para a verificação acabar");
-            CompraRegra.Dados Compra(long verba, long folga, long total, long agora) => new() { PodePropor = true, Verba = verba, FolgaSemanal = folga, Total = total, Agora = agora };
+            CompraRegra.Dados Compra(long verba, long folga, long total, long agora) => new() { PodePropor = true, Verba = verba, FolgaSemanal = folga, Total = total, Agora = agora, ValorMin = total };
             CompraRegra.Dados Livre(long verba, long folga) => new() { PodePropor = true, Contrato = true, AceitaNegociar = true, Verba = verba, FolgaSemanal = folga, Salario = 49406, Premio = 2357417, Agente = 364871 };
             CompraRegra.Veredito Custo(CompraRegra.Dados d) => CompraRegra.Ver(d).V;
             Ver(Custo(Compra(0, -12192, 19062126, 19062126)) == CompraRegra.Veredito.NaoCabe && CompraRegra.Ver(Compra(0, -12192, 19062126, 19062126)).Texto.Contains("faltam R$132,5M de verba"), "verba a zero: o goleiro de R$132,5M não cabe");
@@ -111,6 +111,10 @@ namespace TreinoVaz
             var teto = Livre(3000000, 60000); teto.Direcao.Add("o prémio"); Ver(Custo(teto) == CompraRegra.Veredito.NaoCabe, "o que a direção não autoriza não cabe");
             var recusa = Livre(3000000, 60000); recusa.AceitaNegociar = false; Ver(Custo(recusa) == CompraRegra.Veredito.NaoDa && Custo(new CompraRegra.Dados()) == CompraRegra.Veredito.NaoDa, "quem não negoceia ou não aceita proposta não dá");
             var meio = Compra(20000000, 5000, 1000, 1000); meio.Verba = null; Ver(Custo(meio) == CompraRegra.Veredito.SemDados && Custo(Compra(20000000, 5000, 0, 0)) == CompraRegra.Veredito.SemDados, "com um dado em falta nunca diz que cabe");
+            var promessa = Compra(1000000, 5000, 251764, 251764); promessa.ValorMin = 17263812; var (vp, tp) = CompraRegra.Ver(promessa);
+            Ver(vp == CompraRegra.Veredito.NaoCabe && tp.Contains("pelo menos R$120M"), "valor simbólico na folha não conta: vale a avaliação");
+            promessa.ValorMin = null; Ver(Custo(promessa) == CompraRegra.Veredito.SemDados, "sem avaliação não diz que cabe");
+            promessa.AcabaContrato = true; Ver(Custo(promessa) == CompraRegra.Veredito.Cabe, "em fim de contrato o preço baixo é a sério");
             PropostaRegra.Dados Pedido(string tipo, int minimo) => new() { Tipo = tipo, Minimo = minimo, PodeRejeitar = true, PodeAceitar = true, Taxa = "R$3,8M", TotalBruto = 38, ValorBruto = 40 };
             Ver(PropostaRegra.Decidir(Pedido("Informações", 60)).D == PropostaRegra.Decisao.Esperar, "pedido de informações por quem está para sair não é recusado");
             Ver(PropostaRegra.Decidir(Pedido("Informações", 150)).D == PropostaRegra.Decisao.Rejeitar && PropostaRegra.Decidir(Pedido("Informações", PropostaRegra.SemConta)).D == PropostaRegra.Decisao.Rejeitar, "pedido de informações por quem não está à venda é recusado");

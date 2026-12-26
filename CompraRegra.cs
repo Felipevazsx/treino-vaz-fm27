@@ -17,6 +17,8 @@ internal static class CompraRegra
         public bool? AceitaNegociar;                    // só no contrato
         public long? Verba, FolgaSemanal;               // para transferências; salários por semana (negativa = já passámos do limite)
         public long? Total, Agora;                      // compra: total garantido e o que sai já desta verba
+        public long? ValorMin;                          // compra: o mínimo da avaliação do jogo
+        public bool AcabaContrato;                      // pode sair sem taxa: o preço pode mesmo ser baixo
         public long? Salario, Premio, Agente;           // contrato: por semana, prémio de assinatura, comissão
         public List<string> Direcao = new();            // o que a direção não autoriza
         public string Inicio = "";
@@ -38,12 +40,14 @@ internal static class CompraRegra
         var falta = new List<string>();
         if (d.Verba == null) falta.Add("verba"); if (d.FolgaSemanal == null) falta.Add("folga de salários");
         if (d.Contrato) { if (d.Salario == null) falta.Add("salário"); if (d.Premio == null) falta.Add("prémio"); if (d.Agente == null) falta.Add("agente"); }
-        else { if (d.Total is null or <= 0) falta.Add("valor"); if (d.Agora == null) falta.Add("valor a pagar já"); }
+        else { if (d.Total is null or <= 0) falta.Add("valor"); if (d.Agora == null) falta.Add("valor a pagar já"); if (!d.AcabaContrato && d.ValorMin is null or <= 0) falta.Add("avaliação do jogador"); }
         if (falta.Count > 0) return (Veredito.SemDados, "não consegui ler: " + string.Join(", ", falta));
 
         long total = d.Contrato ? d.Premio.Value + d.Agente.Value : d.Total.Value, agora = d.Contrato ? total : d.Agora.Value;
         string conta = d.Contrato ? $"sem taxa, mas {Reais(total)} de prémio e agente + {Reais(d.Salario.Value)}/semana" + (d.Inicio.Length > 0 ? $", {d.Inicio}" : "")
                                   : Reais(total) + (agora < total ? $" ({Reais(agora)} já, o resto em prestações)" : "") + ", fora salário, prémio e agente";
+        // o jogo abre a folha com um valor simbólico em alguns jogadores (R$1,7M por quem vale R$120M): conta o mínimo da avaliação
+        if (!d.Contrato && !d.AcabaContrato && total < d.ValorMin / 2) { conta = $"pelo menos {Reais(d.ValorMin.Value)} (a folha abre em {Reais(total)}, que é só simbólico), fora salário, prémio e agente"; total = agora = d.ValorMin.Value; }
         var motivos = new List<string>();
         long verba = System.Math.Max(0, d.Verba.Value);
         if (agora > verba) motivos.Add($"faltam {Reais(agora - verba)} de verba");
