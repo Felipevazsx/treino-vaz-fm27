@@ -29,14 +29,14 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.20.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.21.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
     internal static Config Cfg = new();
     internal static string Pasta;
 
-    internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true;
+    internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true, ResponderPropostas = true; internal static int MinimoVenda = 60; internal static string Protegidos = "Asprilla";
     internal static int DiasDiretor = 7;
     public override void Load()
     {
@@ -48,6 +48,9 @@ public class Plugin : BasePlugin
         Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
         InstruirRival = Config.Bind("Escalacao", "InstrucoesAoAdversario", true, "v1.15.0: depois de pôr o onze, dá também as instruções ao adversário (só preenche as caixas vazias).").Value;
         AnteciparOnze = Config.Bind("Escalacao", "AnteciparOnze", true, "v1.14.0: calcula o onze em segundo plano sempre que o jogo grava, para o botão ser quase imediato.").Value;
+        ResponderPropostas = Config.Bind("Propostas", "Responder", true, "v1.21.0: responde sozinho às propostas por jogadores que já estão na lista de transferências. Os outros esperam por ti.").Value;
+        MinimoVenda = Math.Clamp(Config.Bind("Propostas", "MinimoPercentagem", 60, "Aceita a partir desta percentagem do valor do jogador (só dinheiro garantido); abaixo, rejeita. Quem vale R$10M ou mais só sai sozinho por 90%; entre os dois, espera por ti.").Value, 30, 300);
+        Protegidos = Config.Bind("Propostas", "Protegidos", "Asprilla", "Nomes separados por vírgula: por estes nunca responde, mesmo que estejam na lista.").Value;
         EscalarSozinho = Config.Bind("Escalacao", "EscalarSozinho", true, "v1.17.0: no dia da partida (dados ao vivo) e quando o jogo grava, põe sozinho o onze, o banco e as instruções ao adversário (uma vez por dia de jogo; nunca durante uma partida).").Value;
         DiasDiretor = Config.Bind("Diretor", "IntervaloDias", 7, "v1.16.0: dias de jogo entre relatórios do diretor (corre em segundo plano quando gravas; 0 = desligado).").Value;
         Diretor.Script = Config.Bind("Diretor", "Script", Diretor.Script, "v1.16.0: script que lê o save e escreve o relatório do diretor e da equipa técnica.").Value;
@@ -127,7 +130,8 @@ public class Painel : MonoBehaviour
                         Contratacoes.LerTopo();
                         if (int.TryParse(cmd.Substring(5).Trim(), out int nf) && nf >= 1 && nf <= Contratacoes.Topo.Count) AbrirFicha(Contratacoes.Topo[nf - 1]);
                     }
-                    else if (cmd.StartsWith("explorar")) Vivo.Explorar(x => Plugin.Log.LogInfo("[Treino] " + x));
+                    else if (cmd.StartsWith("propostas")) Propostas.Tratar(true, x => Plugin.Log.LogInfo("[Treino] propostas, só ver: " + x));
+            else if (cmd.StartsWith("explorar")) Vivo.Explorar(x => Plugin.Log.LogInfo("[Treino] " + x));
             else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
                     else if (cmd.StartsWith("diretor")) RodarDiretor();
                     else if (cmd.StartsWith("escal")) Escalar();
@@ -160,6 +164,7 @@ public class Painel : MonoBehaviour
         catch (Exception e) { if (!erroEntrada) { erroEntrada = true; Plugin.Log.LogError("[Treino] teclado/rato: " + e); } }
         try { Entrada.Escudo(aberto ? rectPainel : RectLancador.Contains(Entrada.Rato) ? RectLancador : new Rect(0, 0, 0, 0)); }
         catch (Exception e) { if (!erroEscudo) { erroEscudo = true; Plugin.Log.LogError("[Treino] escudo: " + e); } }
+        try { VerPropostas(); } catch (Exception e) { proximaProposta = Time.unscaledTime + 120f; Plugin.Log.LogWarning("[Treino] propostas: " + e.Message); }
         try { Automatico(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] automático: " + e.Message); }
     }
 
@@ -738,6 +743,21 @@ public class Painel : MonoBehaviour
             if (!porNoFim) { if (erro == null && Plugin.EscalarSozinho) PorSozinho(); else { onzeAPor = false; if (erro != null && Time.unscaledTime < esperaOnzeAte) Avisar("TREINO VAZ: não escalei a equipa", erro, 12f); } return; }
             porNoFim = false; status = erro ?? "Onze calculado, a pôr na tática...";
             if (erro == null) PorOnze();
+        });
+    }
+
+    // ---------------- v1.21.0: propostas por jogadores listados ----------------
+    float proximaProposta = 30f;
+    void VerPropostas()
+    {
+        float t = Time.unscaledTime;
+        if (!Plugin.ResponderPropostas || t < proximaProposta) return;
+        proximaProposta = t + 8f;
+        if (ocupado || emCiclo || Propostas.ACorrer) return;
+        Propostas.Pendentes(n =>
+        {
+            if (n <= 0 || ocupado || emCiclo || Propostas.ACorrer || Partida.Impede() != null) return;
+            Propostas.Tratar(false, r => { if (r.Length > 0) Avisar("DIRETOR: propostas por jogadores teus", r, 15f); });
         });
     }
 

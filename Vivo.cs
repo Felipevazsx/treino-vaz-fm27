@@ -136,7 +136,7 @@ internal static class Vivo
         void Tudo(string nome, List<TypedValue> refs, Action depois)
         {
             if (refs.Count == 0) { depois(); return; }
-            var r = refs[0].IsNull ? null : refs[0].Get()?.TryCast<SI.Interop.InteropReference>();
+            var r = refs[0] == null || refs[0].IsNull ? null : refs[0].Get()?.TryCast<SI.Interop.InteropReference>();
             s.AppendLine($"== {nome}: {Curto(refs[0])} ids[{Ids(r)}]");
             if (r == null) { s.AppendLine(refs[0] == null ? "∅" : Descrever(refs[0])); Tudo(nome, refs.Skip(1).ToList(), depois); return; }
             var ps = new Il2CppSystem.Collections.Generic.List<PropertyID>(); try { r.GetProperties(ps); } catch (Exception ex) { s.AppendLine(ex.Message); }
@@ -148,7 +148,7 @@ internal static class Vivo
                 {
                     var x = Pegar(v, e + "." + n); var ri = x == null || x.IsNull ? null : x.Get()?.TryCast<SI.Interop.InteropReference>();
                     string d = x == null || x.IsNull ? "∅" : Descrever(x); if (d.Length > 600) d = d.Substring(0, 600) + "…";
-                    s.AppendLine($"  {n}\t{d}{(ri == null ? "" : " ids[" + Ids(ri) + "]")}{string.Concat(Linhas(x).Take(3).Select(y => " item[" + Ids(y.IsNull ? null : y.Get()?.TryCast<SI.Interop.InteropReference>()) + "]"))}");
+                    s.AppendLine($"  {n}\t{d}{(ri == null ? "" : " ids[" + Ids(ri) + "]")}{string.Concat(Linhas(x).Take(3).Select(y => " item[" + Ids(y == null || y.IsNull ? null : y.Get()?.TryCast<SI.Interop.InteropReference>()) + "]"))}");
                 }
                 Tudo(nome, refs.Skip(1).ToList(), depois);
             }, 5f);

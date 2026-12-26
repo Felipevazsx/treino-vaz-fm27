@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.21.0 (26/12/2026)
+
+**Resposta a propostas por jogadores listados.** Compara cada proposta com o valor do jogador e aceita ou recusa, com registo de cada decisão.
+
 ## 1.20.0 (26/12/2026)
 
 **Explorador de dados do jogo.** Comando de diagnóstico, só de leitura, que segue listas e mostra as propriedades de cada referência.
