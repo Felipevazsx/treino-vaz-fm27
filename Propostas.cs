@@ -11,15 +11,15 @@ using static TreinoVaz.Dados;
 
 namespace TreinoVaz;
 
-/// v1.21.0: responde às propostas por jogadores NOSSOS que já estão na lista de transferências. Tudo o resto fica para o utilizador.
+/// v1.22.0: responde a TODAS as propostas por jogadores nossos (ele deu autonomia em 26/12). O mínimo de cada um vem do diretor.
 /// Formato gravado do jogo em 26/12/2026 (EspiaoTatica, 3 respostas reais).
 internal static class Propostas
 {
     const uint Aceitar = 1832014419u, Rejeitar = 929649002u;
-    const uint CTipo = 825307168u, CClubeNosso = 1668052322u, CNumero = 1768842360u, CId = 1685218662u, CValores = 1903577653u, CNome = 1886680684u, CTexto = 1903577654u, CSituacao = 2054573177u, CRotulo = 1952807028u;
+    const uint CTipo = 825307168u, CClubeNosso = 1668052322u, CNumero = 1768842360u, CId = 1685218662u, CValores = 1903577653u, CNome = 1886680684u, CTexto = 1903577654u;
     const string Raiz = "Human.Club.TransferActivity.";
-    static readonly string[] DaProposta = { "ActiveTransferDirection", "OfferRequiresResponse", "CanAcceptOffer", "CanRejectCancelWithdrawOffer", "TotalTransferCost", "TransferActivityTableFeeString1", "TransferOfferTypeString", "TransferFeesTooltipList", "TransferClausesTooltipList", "SellingClub", "BuyingClub.Name" };
-    static readonly string[] DaPessoa = { "Name", "TransferStatusDetails", "TransferValueRange", "ContextContractWeeklyWage" };
+    static readonly string[] DaProposta = { "ActiveTransferDirection", "OfferRequiresResponse", "CanAcceptOffer", "CanRejectCancelWithdrawOffer", "TotalTransferCost", "TransferActivityTableFeeString1", "TransferOfferTypeString", "TransferFeesTooltipList", "TransferClausesTooltipList", "LoanFutureFeesTooltipList", "LoanToBuyFeesTooltipList", "SellingClub", "BuyingClub.Name" };
+    static readonly string[] DaPessoa = { "Name", "TransferValueRange", "ContextContractWeeklyWage" };
     static readonly HashSet<long> vistas = new();      // cada proposta é decidida uma vez por sessão
     static float ate;                                   // com prazo: se uma leitura falhar a meio, não fica preso
     public static bool ACorrer { get => UnityEngine.Time.unscaledTime < ate; private set => ate = value ? UnityEngine.Time.unscaledTime + 45f : 0f; }
@@ -28,13 +28,21 @@ internal static class Propostas
     /// Quantas propostas de saída esperam resposta (leitura barata, para chamar de poucos em poucos segundos).
     public static void Pendentes(Action<long> pronto) => LerTodos(new[] { Raiz + "TransferOffersRequireResponseCountOut" }, v => pronto(Numero(Pegar(v, Raiz + "TransferOffersRequireResponseCountOut")) ?? 0));
 
+    /// propostas-minimos.txt (semanal.py): ficha, % mínima do valor, 1 = pode ser emprestado.
+    static Dictionary<long, (int Pct, bool Emprestar)> Minimos()
+    {
+        var r = new Dictionary<long, (int, bool)>();
+        try { foreach (var l in File.ReadAllLines(Path.Combine(Plugin.Pasta, "propostas-minimos.txt"))) { var c = l.Split('\t'); if (c.Length > 2 && long.TryParse(c[0], out var id) && int.TryParse(c[1], out var p)) r[id] = (Math.Max(p, 50), c[2] == "1"); } } catch { }
+        return r;
+    }
+
     static List<(string, string)> Pares(TypedValue l) => Linhas(l).Select(x => (Texto(Campo(x, CNome)) ?? "?", Texto(Campo(x, CTexto)) ?? "")).ToList();
 
     /// soVer = diz o que faria com todas as propostas de saída, mesmo já respondidas, e não envia nada.
     public static void Tratar(bool soVer, Action<string> fim)
     {
         if (ACorrer) return;
-        ACorrer = true; var notas = new List<string>();
+        ACorrer = true; var minimos = Minimos(); var notas = new List<string>();
         void Acabar() { ACorrer = false; fim(string.Join("  |  ", notas)); }
         string lista = Raiz + "TransferActivityPlayerListOut";
         LerTodos(new[] { lista }, v0 =>
@@ -64,16 +72,18 @@ internal static class Propostas
                         long val = Numero(Campo(Q("TransferValueRange"), CValores)) ?? 0, a = val / 1000000000, b = val % 1000000000;      // mínimo e máximo no mesmo número
                         var d = new PropostaRegra.Dados
                         {
-                            Jogador = LimparNome(Texto(Q("Name")) ?? "?"), Situacao = Texto(Campo(Campo(Q("TransferStatusDetails"), CSituacao), CRotulo)) ?? "", Tipo = Texto(O("TransferOfferTypeString")) ?? "",
+                            Jogador = LimparNome(Texto(Q("Name")) ?? "?"), Tipo = Texto(O("TransferOfferTypeString")) ?? "",
                             Taxa = Texto(O("TransferActivityTableFeeString1")) ?? "", Salario = Texto(Campo(Q("ContextContractWeeklyWage"), CTexto)) ?? "", ValorBruto = a > 0 ? (a + b) / 2 : b, TotalBruto = Numero(O("TotalTransferCost")) ?? 0,
                             PodeAceitar = soVer || Verdade(O("CanAcceptOffer")), PodeRejeitar = soVer || Verdade(O("CanRejectCancelWithdrawOffer")),
                             Extras = Pares(O("TransferFeesTooltipList")), Clausulas = Pares(O("TransferClausesTooltipList")),
                         };
-                        var (dec, porque) = PropostaRegra.Decidir(d, Plugin.MinimoVenda, Plugin.Protegidos.Split(',').Select(x => x.Trim()));
+                        d.ComOpcaoDeCompra = Linhas(O("LoanFutureFeesTooltipList")).Count + Linhas(O("LoanToBuyFeesTooltipList")).Count > 0;
+                        if (RefCampo(props[k].Ref, 1348825715u) is long quem && minimos.TryGetValue(quem, out var m)) { d.Minimo = m.Pct; d.PodeEmprestar = m.Emprestar; }
+                        var (dec, porque) = PropostaRegra.Decidir(d);
                         string clube = LimparNome(Texto(O("BuyingClub.Name")) ?? "?"), txt = $"{d.Jogador} para {clube}: {porque}";
                         Plugin.Log.LogInfo($"[Treino] proposta {props[k].Num}{(soVer ? " (só ver)" : "")}: {dec} - {txt}");
                         if (soVer) { notas.Add($"{dec}: {txt}"); continue; }
-                        if (dec == PropostaRegra.Decisao.Perguntar) { notas.Add("ESPERA POR TI: " + txt); Anotar("espera por ti: " + txt); continue; }
+                        if (dec == PropostaRegra.Decisao.SemBotao) { notas.Add("ESPERA POR TI: " + txt); Anotar("espera por ti: " + txt); continue; }
                         bool sim = dec == PropostaRegra.Decisao.Aceitar;
                         try
                         {

@@ -1,4 +1,4 @@
-"""Equipa técnica: nota de cada um no seu cargo, quem está fraco e quem o pode substituir. Usado pelo mensal.py (só leitura).
+"""Equipa técnica: nota de cada um no seu cargo, quem está fraco e quem o pode substituir. Usado pelo semanal.py (só leitura).
 A nota (0-100) é uma média minha dos atributos que cada cargo usa; o jogo não publica a conta dele, por isso serve para comparar, não como valor exato.
 Os que estão sem clube vêm de staff_candidates(); como não têm cargo, contam para os cargos que o próprio jogo lhes dá 15+ em 20."""
 import datetime
@@ -14,7 +14,7 @@ CARGOS = {
     'HEAD_PHYSIO': ('chefe dos fisioterapeutas', 1, dict(physiotherapy=5, determination=1)),
     'PHYSIO': ('fisioterapeuta', 4, dict(physiotherapy=5, determination=1)),
     'HEAD_OF_SPORTS_SCIENCE': ('chefe da ciência do desporto', 1, dict(sports_science=5, determination=1)),
-    'SPORTS_SCIENTIST': ('cientista do desporto', 1, dict(sports_science=5, determination=1)),
+    'SPORTS_SCIENTIST': ('cientista do desporto', 3, dict(sports_science=5, determination=1)),
     'CHIEF_SCOUT': ('chefe dos olheiros', 1, dict(judging_player_ability=3, judging_player_potential=3, adaptability=1, determination=1)),
     'SCOUT': ('olheiro', 5, dict(judging_player_ability=3, judging_player_potential=3, adaptability=1, determination=1)),
     'HEAD_PERFORMANCE_ANALYST': ('chefe dos analistas', 1, dict(analysing_data=4, tactical_knowledge=1, determination=1)),
@@ -49,6 +49,7 @@ def area(x):
 
 # cargo -> campo da aptidão do jogo (job_ratings)
 APTIDAO = {'HEAD_PHYSIO': 'physio', 'HEAD_OF_SPORTS_SCIENCE': 'sports_scientist', 'CHIEF_SCOUT': 'scout', 'HEAD_PERFORMANCE_ANALYST': 'chief_data_analyst', 'PERFORMANCE_ANALYST': 'chief_data_analyst', 'RECRUITMENT_ANALYST': 'chief_data_analyst'}
+RECUSARAM = {'Holger Broich', 'Carmen Márquez Sánchez'}       # disseram que não ao Girona em 27/10/2027 (época do save)
 CUSTO_MAX = 3e6         # reais: acima disto não compensa despedir, espera-se pelo fim do contrato
 
 
@@ -67,7 +68,7 @@ def analisar(staff, livres, clubes, eu, hoje, reais, taxa):
         n = nota(x)
         if n is not None: mercado.setdefault(c, []).append((n, x))
     for x in livres:
-        if (x.age or 99) > 60 or x.attributes is None or x.job_ratings is None: continue
+        if x.name in RECUSARAM or (x.age or 99) > 60 or x.attributes is None or x.job_ratings is None: continue
         for c in CARGOS:
             if (getattr(x.job_ratings, APTIDAO.get(c, c.lower()), 0) or 0) >= 15:
                 n = nota(x, c)
@@ -81,19 +82,21 @@ def analisar(staff, livres, clubes, eu, hoje, reais, taxa):
             if any(x is y for _, y in princ) and x.contract_end and (x.contract_end-hoje).days <= 400: renovar.append(f"{x.name} ({nome}): contrato acaba em {x.contract_end:%m/%Y}")
         cand = sorted(mercado.get(c, []), key=lambda z: -z[0])
         if not cand: continue
-        if len(princ) < vagas: trocas.append((40*PRIORIDADE.get(c, .5), c, nome, None, 0, cand[:3])); continue
+        if len(princ) < vagas: trocas.append((40*PRIORIDADE.get(c, .5), c, nome, None, vagas-len(princ), cand[:4])); continue      # aqui n0 = quantos faltam
         n0, fraco = princ[-1]; bons = [z for z in cand if z[0] >= n0+6]
         m = bons[:2]+[z for z in bons[2:] if not getattr(z[1], 'has_contract', False)][:2]        # e os melhores sem clube
         if m: trocas.append(((m[0][0]-n0)*PRIORIDADE.get(c, .5), c, nome, fraco, n0, m))
-    trocas.sort(key=lambda z: -z[0]); T = []
+    trocas.sort(key=lambda z: -z[0]); T = []; usados = set(); saem = set()
     def quem(n, x, c):
         if not getattr(x, 'has_contract', False): return f"{x.name} ({x.age}, SEM CLUBE) nota {n:.0f}"+(f', forte em {area(x)}' if c == 'COACH' else '')
         return f"{x.name} ({x.age}, {clubes[x.club_uid].short_name or x.club_name}) nota {n:.0f}, ganha {reais(x.wage)}/semana, contrato até {x.contract_end:%m/%Y}"+(f", forte em {area(x)}" if c == 'COACH' else '') if x.contract_end else f"{x.name} ({x.age}) nota {n:.0f}"
     for i, (_, c, nome, fraco, n0, m) in enumerate(trocas):
-        cab = f"  {nome.capitalize()}: "+('falta um' if fraco is None else f"trocar {fraco.name} (nota {n0:.0f})")
-        livre = next((z for z in m if not getattr(z[1], 'has_contract', False)), None); alvo = livre if livre and livre[0] >= m[0][0]-6 else m[0]
+        cab = f"  {nome.capitalize()}: "+(f"falta{'m' if n0 > 1 else ''} {n0}, chamar" if fraco is None else f"trocar {fraco.name} (nota {n0:.0f})")
+        m1 = [z for z in m if z[1].name not in usados] or m      # a mesma pessoa não serve para dois cargos
+        livre = next((z for z in m1 if not getattr(z[1], 'has_contract', False)), None); alvo = livre if livre and livre[0] >= m1[0][0]-6 else m1[0]
         if i < 6:
-            T.append(cab+f" por {quem(*alvo, c)}")
+            T.append(cab+(' ' if fraco is None else ' por ')+quem(*alvo, c)); usados.add(alvo[1].name)
+            if fraco is not None and custo(fraco)*taxa <= CUSTO_MAX: saem.add(fraco.name)
             if fraco is not None: T.append(f"      despedir custa até {reais(custo(fraco))}: "+('compensa' if custo(fraco)*taxa <= CUSTO_MAX else f'esperar pelo fim do contrato ({fraco.contract_end:%m/%Y}) ou acordo mais barato'))
         tudo += [f'MELHORIA - {cab.strip()}']+['     '+quem(n, x, c) for n, x in m]
-    return T, renovar, tudo
+    return T, [r for r in renovar if r.split(' (')[0] not in saem], tudo

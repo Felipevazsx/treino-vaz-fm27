@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.22.0 (26/12/2026)
+
+**Mínimo por jogador nas propostas.** O diretor calcula um mínimo para cada um, porque uma percentagem única vendia barato os mais valiosos. Sem leitura segura, recusa.
+
 ## 1.21.0 (26/12/2026)
 
 **Resposta a propostas por jogadores listados.** Compara cada proposta com o valor do jogador e aceita ou recusa, com registo de cada decisão.

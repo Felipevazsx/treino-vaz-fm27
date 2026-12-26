@@ -29,14 +29,14 @@ internal sealed class Config
     public int DiasMinimosFoco = 14, DiasMinimosIntensidade = 7, DiasFisioMemoria = 14, DiasEntreConversas = 7;
 }
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.21.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.22.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
     internal static Config Cfg = new();
     internal static string Pasta;
 
-    internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true, ResponderPropostas = true; internal static int MinimoVenda = 60; internal static string Protegidos = "Asprilla";
+    internal static bool AnteciparOnze = true, InstruirRival = true, EscalarSozinho = true, ResponderPropostas = true;
     internal static int DiasDiretor = 7;
     public override void Load()
     {
@@ -48,9 +48,7 @@ public class Plugin : BasePlugin
         Contratacoes.Script = Config.Bind("Contratacoes", "Script", Contratacoes.Script, "Script que lê o último save e sugere contratações para a tática ativa.").Value;
         InstruirRival = Config.Bind("Escalacao", "InstrucoesAoAdversario", true, "v1.15.0: depois de pôr o onze, dá também as instruções ao adversário (só preenche as caixas vazias).").Value;
         AnteciparOnze = Config.Bind("Escalacao", "AnteciparOnze", true, "v1.14.0: calcula o onze em segundo plano sempre que o jogo grava, para o botão ser quase imediato.").Value;
-        ResponderPropostas = Config.Bind("Propostas", "Responder", true, "v1.21.0: responde sozinho às propostas por jogadores que já estão na lista de transferências. Os outros esperam por ti.").Value;
-        MinimoVenda = Math.Clamp(Config.Bind("Propostas", "MinimoPercentagem", 60, "Aceita a partir desta percentagem do valor do jogador (só dinheiro garantido); abaixo, rejeita. Quem vale R$10M ou mais só sai sozinho por 90%; entre os dois, espera por ti.").Value, 30, 300);
-        Protegidos = Config.Bind("Propostas", "Protegidos", "Asprilla", "Nomes separados por vírgula: por estes nunca responde, mesmo que estejam na lista.").Value;
+        ResponderPropostas = Config.Bind("Propostas", "Responder", true, "v1.22.0: responde sozinho a todas as propostas por jogadores teus, com os mínimos calculados pelo diretor (propostas-minimos.txt).").Value;
         EscalarSozinho = Config.Bind("Escalacao", "EscalarSozinho", true, "v1.17.0: no dia da partida (dados ao vivo) e quando o jogo grava, põe sozinho o onze, o banco e as instruções ao adversário (uma vez por dia de jogo; nunca durante uma partida).").Value;
         DiasDiretor = Config.Bind("Diretor", "IntervaloDias", 7, "v1.16.0: dias de jogo entre relatórios do diretor (corre em segundo plano quando gravas; 0 = desligado).").Value;
         Diretor.Script = Config.Bind("Diretor", "Script", Diretor.Script, "v1.16.0: script que lê o save e escreve o relatório do diretor e da equipa técnica.").Value;

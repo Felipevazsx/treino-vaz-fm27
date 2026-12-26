@@ -16,6 +16,18 @@ def na_lista(p):
     return bool(p.contract and (getattr(p.contract, 'unknown', None) or {}).get('e39') == 1)
 
 
+PISO = {'Yaser Asprilla': 350e6}      # reais: decisão do utilizador, nunca sai por menos
+
+
+def minimo(p, s, titular, futuro):
+    """(% do valor a partir da qual o plugin aceita vender, pode ser emprestado). Quanto mais falta faz, mais caro."""
+    v = (p.transfer_value or 0)*TAXA
+    pct = (60 if v < 1e7 else 90) if s == 'NA LISTA' else 90 if s == 'VENDER' else 200 if futuro else 150 if titular else 125 if s == 'OUVIR' or v >= 3e7 else 100
+    if titular: pct = max(pct, 110)
+    if p.name in PISO: pct = max(pct, round(100*PISO[p.name]/v)+1) if v else 999
+    return pct, s == 'EMPRESTAR'
+
+
 def reais(v):
     if v is None: return '?'
     r = v*TAXA; s = '-' if r < 0 else ''; r = abs(r)
@@ -33,6 +45,8 @@ def ler(origem):
         d['todos'] = [p for p in s.players() if p.name and p.ability.current and (p.club_uid is None or gen(p.team_club_uid or p.club_uid) == eu.gender.raw)]
         d['tatica'] = min((t for t in s.tactics() if t.team_id == eu.teams[0].team_id), key=lambda t: t.index)
         d['fin'] = [f for f in s.finances() if f.club_uid == eu.uid]
+        try: reg = s._context.player_records(); d['ficha'] = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items()}
+        except Exception: d['ficha'] = {}
         d['clubes'] = cl; d['staff'] = list(s.staff()); d['livres'] = [x for x in s.staff_candidates() if str(x.employment) == 'free_agent']; d['lesoes'] = list(s.injuries()); d['min'] = {}
         for e in s.player_season_stats():
             k = str(e.kind.label if hasattr(e.kind, 'label') else e.kind).split('.')[-1]
@@ -117,9 +131,11 @@ def main(origem, saida):
         a, b = curva.get(p.age), curva.get(min(35, (p.age or 0)+anos))
         return round(min(p.ability.potential, p.ability.current+(b-a)*p.ability.potential)) if a and b and p.ability.potential else p.ability.current
     ref = max((d['min'].get(p.uid, (0,))[0] for p in P.el), default=0)      # quem mais jogou: medida do tempo de jogo possível
-    G = {k: [] for k in ('LISTA', 'VENDER', 'OUVIR', 'EMPRESTAR', 'RENOVAR', 'USAR')}; tudo = []
+    G = {k: [] for k in ('LISTA', 'VENDER', 'OUVIR', 'EMPRESTAR', 'RENOVAR', 'USAR')}; tudo = []; M = []
     for p in sorted(P.meus, key=lambda p: -p.ability.current):
-        if p.ability.current < 95 and (p.ability.potential or 0) < 140: continue
+        if p.ability.current < 95 and (p.ability.potential or 0) < 140:
+            if not p.on_loan: M.append((p, *minimo(p, 'fica', False, False)))
+            continue
         do_clube = not (p.on_loan and not fora(p)); val = p.transfer_value or 0; c = p.contract; mn, nota = d['min'].get(p.uid, (0, None))
         perda = P.f0-P.forca([q for q in P.el if q is not p])[0] if p.uid in tit else 0
         ops = sorted(((P.nv(p, k), g) for g, k in P.pri.items() if P.L[k].serve(p)), reverse=True); g = ops[0][1] if ops else None
@@ -130,12 +146,13 @@ def main(origem, saida):
         if fora(p): s = 'emprestado'
         elif not do_clube: s = 'é de outro clube'
         elif na_lista(p): s = 'NA LISTA'; G['LISTA'].append((val, f"{p.name}: vale {reais(val)}, não aceitar menos de {reais(val*.9)}"+(' (ATENÇÃO: é do melhor onze)' if p.uid in tit else '')))
-        elif p.uid not in tit and lugar > 2*vagas and not futuro and (p.age or 0) >= 20 and mn < .35*ref and val*TAXA >= 3e6: s = 'VENDER'; G[s].append((val, f"{p.name} ({p.age}), vale {reais(val)}: " + (f"é o {lugar}º para {g.lower()}, só há {vagas} lugar{'es' if vagas > 1 else ''}" if g else 'não tem lugar na tática')+', o onze não perde nada'))
+        elif p.uid not in tit and lugar > 2*vagas and not futuro and (p.age or 0) >= 20 and mn < .35*ref and val*TAXA >= 3e6: s = 'VENDER'; G[s].append((val, f"{p.name} ({p.age}), vale {reais(val)}: " + (f"é o {lugar}º para {g.lower()}, só há {vagas} lugar{'es' if vagas > 1 else ''}" if g else 'não tem lugar na tática')+'; há melhores para o lugar'))
         elif futuro and p.uid not in tit and lugar > vagas+1 and (p.age or 99) <= 23 and 95 <= p.ability.current < 120 and mn < .35*ref:
             s = 'EMPRESTAR'; G[s].append((pot, f"{p.name} ({p.age}), {p.ability.current} hoje, pode chegar a {pot}: só {mn} minutos, precisa de jogar"))
         elif val*TAXA >= 3e7:
             ganho = compra(P, P.forca([q for q in P.el if q is not p])[1], cand, val*.5*TAXA/1e6, 2)[0]-perda
             if p.uid not in tit and ganho > .08: s = 'OUVIR'; G[s].append((val, f"{p.name} ({p.age}): só acima de {reais(val*1.25)}; não está no melhor onze"))
+        if do_clube: M.append((p, *minimo(p, s, p.uid in tit or mn >= .35*ref > 0, futuro)))
         if do_clube and not fora(p) and meses is not None and meses <= 14 and s not in ('VENDER', 'NA LISTA') and (p.uid in tit or futuro or lugar <= 2*vagas): G['RENOVAR'].append((perda*1000+p.ability.current, f"{p.name} ({p.age}): contrato acaba em {c.end:%m/%Y}" + (', é do melhor onze' if p.uid in tit else '')))
         if p.uid in tit and do_clube and mn < 300 and hoje.month in (10, 11, 12, 1, 2, 3, 4): G['USAR'].append((perda, f"{p.name}: está no melhor onze e só tem {mn} minutos"))
         a = ant.get('ca', {}).get(str(p.uid)); dif = f" ({p.ability.current-a:+d})" if a and a != p.ability.current else ''
@@ -150,7 +167,7 @@ def main(origem, saida):
         if sobe: mud.append('Subiram: '+', '.join(sobe))
         if cai: mud.append('Caíram: '+', '.join(cai))
     janela = {1: 'ABERTA (janeiro)', 7: 'ABERTA (verão)', 8: 'ABERTA (verão)'}.get(hoje.month, 'fechada; próxima em '+('janeiro' if hoje.month >= 9 else 'julho'))
-    T = ['#JOGADORES E DINHEIRO', f"DINHEIRO: {reais(f.balance)} no banco" + (f", num mês normal {'+' if ritmo > 0 else ''}{reais(ritmo)}" if ritmo is not None else '')+f" | verba {reais(verba)} | folga de salários {reais(folga)}/semana"]
+    T = ['#JOGADORES E DINHEIRO', f"DINHEIRO: {reais(f.balance)} no último fecho do mês" + (f", num mês normal {'+' if ritmo > 0 else ''}{reais(ritmo)}" if ritmo is not None else '')+f" | verba {reais(verba)} | folga de salários {reais(folga)}/semana"]
     if ritmo and ritmo < 0 and f.balance < 0: T.append('  ATENÇÃO: conta negativa e a cair. Vender antes de comprar.')
     if mud: T.append(f"DESDE {ant['data'][8:10]}/{ant['data'][5:7]}: "+' | '.join(mud))
     for k, t, n in (('LISTA', 'JÁ NA LISTA DE TRANSFERÊNCIAS', 6), ('VENDER', 'VENDER (não fazem falta)', 5), ('OUVIR', 'OUVIR PROPOSTAS', 3), ('EMPRESTAR', 'EMPRESTAR', 4), ('RENOVAR', 'RENOVAR CONTRATO', 5)):
@@ -200,7 +217,10 @@ def main(origem, saida):
          'Preço = valor + 25%, ou a cláusula se for mais barata. Não consigo ler no save: interesse do jogador, propostas abertas, quanto a direção liberta de cada venda, indemnização para tirar um técnico de outro clube.', '']
     foto = dict(data=str(hoje), saldo=f.balance, ca={str(p.uid): p.ability.current for p in P.meus})
     estado = dict(atual=fotos['atual'] if fotos.get('atual') and 0 <= dias < 6 else foto, anterior=ant)
-    for a, t in ((saida, '\n'.join(S)), (saida.with_name('diretor-painel.txt'), '\n'.join([f'{hoje:%d/%m/%Y}']+T)+'\n'), (est, json.dumps(estado))):
+    # uma linha curta para o aviso no ecrã: só o que pede uma decisão
+    so = lambda k: G[k][0][1].split(' (')[0].split(':')[0]
+    av = ' | '.join([f'{t}: {so(k)}'+(f' +{len(G[k])-1}' if len(G[k]) > 1 else '') for k, t in (('RENOVAR', 'Renovar'), ('VENDER', 'Vender'), ('EMPRESTAR', 'Emprestar'), ('USAR', 'Dar minutos')) if G[k]]) or 'Nada urgente esta semana'
+    for a, t in ((saida.with_name('propostas-minimos.txt'), ''.join(f'{d["ficha"][p.uid]}\t{pc}\t{int(em)}\t{p.name}\n' for p, pc, em in M if p.uid in d['ficha'])), (saida.with_name('diretor-aviso.txt'), av+'\n'), (saida, '\n'.join(S)), (saida.with_name('diretor-painel.txt'), '\n'.join([f'{hoje:%d/%m/%Y}']+T)+'\n'), (est, json.dumps(estado))):
         x = a.with_suffix('.tmp'); x.write_text(t, encoding='utf-8'); os.replace(x, a)
     return S
 
