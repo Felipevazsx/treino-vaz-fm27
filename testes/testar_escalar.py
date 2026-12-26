@@ -20,4 +20,13 @@ d = D(6); d['lesao'] = {1: 'joelho'}; assert 'lesionado' in E.fora(J(95), d)
 d = D(0); d['meus'] = [J(90, i) for i in range(14)]; d['ficha'] = {i: 100+i for i in range(14)}
 assert E.habituais(d) == []                                  # sem minutos ainda não se sabe
 d['minutos'] = {i: (900 if i < 11 else 100, 1) for i in range(14)}; assert E.habituais(d) == [100+i for i in range(11)]
+# na seleção até 24/01/2028: não joga antes nem no próprio dia; depois sim
+volta = datetime.date(2028, 1, 24)
+for faltam, joga in ((0, False), (6, False), (15, False), (16, True)):
+    d = D(faltam); d['vivo'] = {1: (95, 95, 0, None, volta)}; assert (E.fora(J(95), d) is None) == joga, faltam
+d = D(30); d['vivo'] = {1: (95, 95, 0, None, datetime.date.max)}; assert E.fora(J(95), d) == 'na seleção'
+import tempfile
+with tempfile.TemporaryDirectory() as t:
+    f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t24/01/2028\n2\t90\t90\t0\t?\t0\n3\t90\t90\t0\t?\t1\n4\t90\t90\t0\t?\n', encoding='utf-8')
+    v = E.ler_vivo(f)[1]; assert [v[i][4] for i in (1, 2, 3, 4)] == [volta, None, datetime.date.max, None]      # a linha 4 é da versão anterior
 print('escalar.py: tudo certo')

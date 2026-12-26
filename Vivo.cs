@@ -102,7 +102,8 @@ internal static class Vivo
                                 string sinais = Linhas(C(Sinais)).Aggregate("", (a, x) => a + " | " + Descrever(x)), ent = Texto(C(Entrave));
                                 if (System.Text.RegularExpressions.Regex.IsMatch(sinais, "suspens|castig", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) s1 = "1";
                                 if (ent != null && ent != "-1") Plugin.Log.LogInfo($"[Treino] ao vivo: ficha {parte[k].Id} com entrave {ent}{(sinais.Length > 300 ? sinais.Substring(0, 300) : sinais)}");
-                                linhas.Add(string.Join("\t", parte[k].Id, Num(C("Condition")), Num(C("Sharpness")), Simnao(C("IsInjured")), s1 == "1" || s2 == "1" ? "1" : s1 == "?" ? s2 : s1));
+                                string fora = AusenciaRegra.NaSelecao(ent, Linhas(C(Sinais)).Select(x => (Numero(Campo(x, AusenciaRegra.Codigo)), Texto(Campo(x, AusenciaRegra.Aviso)))));
+                                linhas.Add(string.Join("\t", parte[k].Id, Num(C("Condition")), Num(C("Sharpness")), Simnao(C("IsInjured")), s1 == "1" || s2 == "1" ? "1" : s1 == "?" ? s2 : s1, fora));
                             }
                             Um(i + 40);
                         });

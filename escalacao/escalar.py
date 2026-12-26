@@ -66,11 +66,13 @@ def guardado(ch):
 
 
 def ler_vivo(f):
-    """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso)}); None = o jogo não respondeu."""
+    """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso, seleção)}); None = o jogo não respondeu."""
     try: l = Path(f).read_text(encoding='utf-8').splitlines()
     except OSError: return None
-    n = lambda x: None if x == '?' else int(x)
-    return datetime.datetime.strptime(l[0].strip(), '%d/%m/%Y').date(), {int(c[0]): tuple(map(n, c[1:5])) for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
+    n = lambda x: None if x == '?' else int(x); dia = lambda x: datetime.datetime.strptime(x.strip(), '%d/%m/%Y').date()
+    # seleção: None = não está; a data de regresso; date.max = está e não se sabe quando volta
+    sel = lambda x: None if x == '0' else dia(x) if '/' in x else datetime.date.max
+    return dia(l[0]), {int(c[0]): tuple(map(n, c[1:5]))+(sel(c[5]) if len(c) > 5 else None,) for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
 
 
 def aplicar_vivo(d, vivo):
@@ -221,6 +223,8 @@ def fora(p, d):
     les = d.get('recente', {}).get(p.uid)
     if les and les[0]+faltam(d) < PARADO.get(les[1], 0): return f'lesionado há {les[0]} dias'
     if v and v[3] == 1: return 'suspenso'
+    # o regresso é uma estimativa: se for no próprio dia, não conto com ele
+    if v and len(v) > 4 and v[4] and v[4] >= (d['jogo'].date if d.get('jogo') else d['hoje']): return 'na seleção' + (f' até {v[4]:%d/%m}' if v[4] != datetime.date.max else '')
     for s in () if v and v[3] == 0 else p.suspensions or ():
         comp = getattr(s, 'competition_id', None)
         if comp is None or d['jogo'] is None or comp == d['jogo'].competition_id: return 'suspenso'

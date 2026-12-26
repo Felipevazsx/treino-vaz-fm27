@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.28.1 (26/12/2026)
+
+**Não escalar quem está na seleção nem voltar a escalar depois da partida.** O jogo deixa pôr na tática quem está ao serviço da seleção e o plugin não olhava para esse aviso: em 15/01/2028 pôs na baliza um guarda-redes que estava com a seleção até 24/01. Agora fica de fora até à data de regresso que o jogo indica, também quando o onze é escolhido dias antes. No mesmo dia, ao acabar a partida, o plugin achou que ainda faltava escalar e pôs dez reservas por causa do cansaço do jogo: agora, com a partida aberta ou depois de se usar o botão, já não escala sozinho nesse dia. Inclui testes da seleção com os avisos reais do jogo. As duas correções ainda por ver no jogo.
+
 ## 1.28.0 (26/12/2026)
 
 **Onze antecipado com a condição do dia do jogo, lugares vazios e semana sem leituras de reservas.** O onze escolhido dias antes usava o cansaço do momento e punha reservas: em 09/01/2028 deixou de fora oito titulares para um jogo a 15/01, quando já estavam acima de 90%. Agora prevê a recuperação até ao jogo (78% do cansaço sobra por dia, medido no jogo); com os dados reais desse dia escolhe os mesmos onze que escolheria no dia da partida. Um jogador vendido ou emprestado deixava o lugar vazio e o plugin recusava-se a escalar: agora reconhece a tática pelos outros lugares e preenche-o. A eficácia tática mede quem está no onze, por isso a semana de treino ia atrás de quedas que não existiam: leituras com menos de sete habituais ficam de lado, e uma queda brusca só conta à terceira leitura. O histórico guarda sempre o que o jogo mostrou. Inclui testes. Preencher lugares vazios e a contagem de habituais ainda por ver no jogo.

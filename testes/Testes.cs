@@ -151,6 +151,11 @@ namespace TreinoVaz
             h2.Add((354, EficaciaRegra.Marca, 2)); h2.Add((355, EficaciaRegra.Marca, 2));
             Ver(EficaciaRegra.Ver(356, A(72, 69), h2, 2).Usar?[E] == 86, "dias de reservas não contam como habituais");
             Ver(EficaciaRegra.Ver(400, A(60, 60), hg, 2).Usar == null && EficaciaRegra.Ver(10, A(60, 60), H(), 2).Usar == null, "sem leituras recentes usa-se a de hoje");
+            // v1.28.1: avisos reais de 15/01/2028
+            (long?, string) Sn(long c, string t) => (c, t);
+            Ver(AusenciaRegra.NaSelecao("2", new[] { Sn(0, "Desejado"), Sn(5, "Ao serviço da selecção do Japão Sub-23. Data estimada de regresso: 24/1/2028") }) == "24/01/2028", "na seleção, com a data de regresso");
+            Ver(AusenciaRegra.NaSelecao("2", new (long?, string)[0]) == "1" && AusenciaRegra.NaSelecao("-1", new[] { Sn(5, null) }) == "1", "na seleção sem data");
+            Ver(AusenciaRegra.NaSelecao("4", new[] { Sn(32, "Inelegível por ter idade superior") }) == "0" && AusenciaRegra.NaSelecao(null, new (long?, string)[0]) == "0", "a idade nas equipas jovens não tira ninguém do onze");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 
             Directory.Delete(Plugin.Pasta, true);

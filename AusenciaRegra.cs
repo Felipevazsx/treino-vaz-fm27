@@ -1,0 +1,27 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace TreinoVaz;
+
+/// v1.28.1: quem está ao serviço da seleção. O jogo deixa pô-lo na tática, mas ele não joga. Só contas, para se poder testar fora do jogo.
+internal static class AusenciaRegra
+{
+    public const uint Codigo = 1264677706u, Aviso = 909657683u;       // campos de cada sinal ao lado do nome
+    const long Selecao = 5; const string EntraveSelecao = "2";       // vistos no jogo em 15/01/2028 (o entrave 4 é só a idade nas equipas jovens)
+
+    /// "0" = não está; a data de regresso (dd/MM/yyyy), se o jogo a disser; "1" = está, sem data.
+    public static string NaSelecao(string entrave, IEnumerable<(long? Codigo, string Aviso)> sinais)
+    {
+        var s = sinais.Where(x => x.Codigo == Selecao).ToList();
+        if (s.Count == 0 && entrave != EntraveSelecao) return "0";
+        foreach (var x in s)
+        {
+            var m = Regex.Match(x.Aviso ?? "", @"(\d{1,2})/(\d{1,2})/(\d{4})");
+            if (m.Success && DateTime.TryParseExact(m.Value, "d/M/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        }
+        return "1";
+    }
+}

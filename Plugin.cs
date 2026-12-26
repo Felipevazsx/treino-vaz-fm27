@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.28.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.28.1")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -324,7 +324,8 @@ public class Painel : MonoBehaviour
         // v1.24.0: em dia de jogo o treino espera pelo onze. Antes, com o jogo a processar, o treino passava à frente e o onze só vinha com a partida já aberta (21/11/2027).
         if ((Partida.Impede() ?? (Escalacao.ACalcular || Contratacoes.ARodar ? "a ler o save" : null)) is string porque)
         {
-            if (porque.Contains("partida")) return false;
+            // v1.28.1: com a partida aberta o dia fica fechado. Antes, ao acabar o jogo, escalava outra vez e punha reservas por cansaço (15/01/2028)
+            if (porque.Contains("partida")) { diaTentado = hoje; Plugin.Log.LogInfo($"[Treino] dia de jogo ({dia}): a partida já está aberta, hoje não escalo sozinho"); return false; }
             if (diaEspera != hoje) { diaEspera = hoje; esperaDiaAte = Time.unscaledTime + 60f; }
             proximaData = Time.unscaledTime + 0.5f;
             return Time.unscaledTime < esperaDiaAte;
@@ -773,6 +774,7 @@ public class Painel : MonoBehaviour
     {
         try { Escalacao.Ler(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] onze: " + e.Message); }
         verOnze = true; aberto = true; onzeSozinho = false;
+        Semana.LerHoje(d => { if (d.HasValue) diaEscalado = d.Value.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture); });      // v1.28.1: escalado pelo botão, hoje já não mexo sozinho
         if (Escalacao.ACalcular) { porNoFim = true; status = "Onze: a acabar de ler o save, ponho a equipa assim que terminar..."; return; }
         if (Contratacoes.ARodar) { status = "Onze: espera que as contratações acabem de ler o save e clica outra vez."; return; }
         long save = Escalacao.SaveMaisRecente();
