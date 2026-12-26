@@ -131,6 +131,26 @@ namespace TreinoVaz
             Ver(L("evolucao.csv").Count(l => l.Contains(";A;")) == 4 && L("evolucao.csv").Count(l => l.Contains(";B;")) == 2 && L("evolucao.csv").Count(l => l.Contains(";Equipe 3;")) == 1, "cada jogador na sua equipa; sem certeza fica como estava");
             Ver(L("eficacia-historico.csv").SequenceEqual(new[] { "729987;A;X;70", "729990;B;X;60", "729990;Equipe 3;X;50" }), "histórico da eficácia com nome e sem linhas repetidas");
             Ver(Carreira.EmendarNomes() == 0 && Directory.GetDirectories(Carreira.Pasta, "antes-dos-nomes-*").Length == 1, "segunda vez não muda nada; guardou uma cópia");
+            // v1.28.0: tática com lugares vazios
+            var tat = Enumerable.Range(0, 11).Select(i => $"{i}\t{16 + i}\t{32 + i}").ToList(); var nove = LugaresRegra.Das(tat).Where(x => x.Indice is not (6 or 10)).ToList();
+            Ver(LugaresRegra.MesmaTatica(tat, nove), "dois jogadores que saíram do clube não impedem de reconhecer a tática");
+            Ver(!LugaresRegra.MesmaTatica(tat, LugaresRegra.Das(tat)) && !LugaresRegra.MesmaTatica(tat, nove.Take(6).ToList()) && !LugaresRegra.MesmaTatica(new string[0], nove), "completa, quase vazia ou sem leitura anterior: não se completa");
+            nove[3] = (nove[3].Indice, 999, nove[3].Sem); Ver(!LugaresRegra.MesmaTatica(tat, nove), "outra tática não se completa com a antiga");
+            var cheio = new Dictionary<int, long> { [0] = 5 }; LugaresRegra.Cheio(cheio); Ver(cheio.Count == 11 && cheio[0] == 5 && cheio[10] == 0, "lugares vazios ficam a 0");
+            // v1.28.0: eficácia lida com reservas no onze (números reais do Girona, 25/12/2027 a 10/01/2028)
+            const string E = EficaciaRegra.Entendimento, FB = E + ".InPossessionShape", AD = "NextMatchInformation";
+            List<(int, string, int)> H(params (int D, int En, int Fb)[] l) => l.SelectMany(x => new[] { (x.D, E, x.En), (x.D, FB, x.Fb), (x.D, AD, 79) }).ToList();
+            Dictionary<string, int> A(int en, int fb) => new() { [E] = en, [FB] = fb, [AD] = 81 };
+            var hg = H((338, 86, 90), (345, 88, 85), (353, 86, 95));
+            var (us, pq) = EficaciaRegra.Ver(354, A(72, 69), hg, null);
+            Ver(us != null && us[E] == 86 && us[FB] == 90 && us[AD] == 81 && pq.Contains("queda brusca"), "queda de um dia para o outro posta de lado; o adversário fica o de hoje");
+            Ver(EficaciaRegra.Ver(354, A(84, 80), hg, null).Usar == null && EficaciaRegra.Ver(354, A(84, 80), hg, 9).Usar == null, "descida normal usa-se");
+            Ver(EficaciaRegra.Ver(354, A(84, 80), hg, 2) is var rs && rs.Usar[FB] == 90 && rs.Porque.Contains("só 2 habituais"), "com reservas no onze não conta, mesmo sem cair muito");
+            var h2 = hg.Concat(H((354, 72, 69), (355, 72, 69))).ToList();
+            Ver(EficaciaRegra.Ver(355, A(72, 69), h2, 9).Usar != null && EficaciaRegra.Ver(356, A(72, 69), h2, 9).Usar == null, "uma queda que se mantém é aceite à terceira leitura");
+            h2.Add((354, EficaciaRegra.Marca, 2)); h2.Add((355, EficaciaRegra.Marca, 2));
+            Ver(EficaciaRegra.Ver(356, A(72, 69), h2, 2).Usar?[E] == 86, "dias de reservas não contam como habituais");
+            Ver(EficaciaRegra.Ver(400, A(60, 60), hg, 2).Usar == null && EficaciaRegra.Ver(10, A(60, 60), H(), 2).Usar == null, "sem leituras recentes usa-se a de hoje");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 
             Directory.Delete(Plugin.Pasta, true);

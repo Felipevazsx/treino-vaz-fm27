@@ -14,6 +14,7 @@ import contratar as C
 JOVENS, IDADE_JOVEM, BANCO = 3, 21, 12
 COND_MIN = 75          # abaixo disto não começa o jogo
 PARADO = {1: 5, 2: 14, 3: 21}      # dias sem jogar depois de uma lesão pequena, média ou grave (estimativa: o save não diz bem quando volta)
+RECUPERA = .78         # por dia sobra 78% do cansaço. Medido no Girona de 09 para 15/01/2028: 65→94, 63→94, 73→96, 68→91 (previsto 92, 92, 94, 93)
 MORAL = {'extremely_poor': 4, 'very_poor': 3, 'poor': 2}
 
 
@@ -175,10 +176,32 @@ def nivel(x, p):
     return p.ability.current-3*max(0, 15-a)-1.5*max(0, 15-b)*(x.com != x.sem)-(25 if a < 10 else 0)+3*(x.aptidao(p)-x.a-x.b*p.ability.current)
 
 
+def prever(condicao, dias):
+    """Condição (0 a 100) daqui a tantos dias sem jogar."""
+    return 100-(100-condicao)*RECUPERA**max(0, dias)
+
+
+def faltam(d):
+    """Dias do estado que temos até ao jogo que se está a escalar."""
+    return max(0, (d['jogo'].date-d['hoje']).days) if d.get('jogo') else 0
+
+
+def cond(p, d):
+    """Condição esperada no dia do jogo. Em dia de jogo é a de hoje."""
+    return prever(p.raw_condition/100, faltam(d))
+
+
+def habituais(d):
+    """Fichas de quem costuma jogar (pelo menos 35% dos minutos do mais usado). Vazio no início da época, quando ainda não se sabe."""
+    m = {p.uid: d['minutos'].get(p.uid, (0, 0))[0] for p in d['meus']}; alto = max(m.values(), default=0)
+    r = [d['ficha'][u] for u, n in m.items() if n >= .35*alto and u in d['ficha']] if alto >= 450 else []
+    return r if len(r) >= 9 else []
+
+
 def estado(p, d):
     """(desconto de nível, avisos)"""
-    c, r = p.raw_condition/100, p.raw_match_sharpness/100; m, _ = d['minutos'].get(p.uid, (0, 0)); t, a = 0, []
-    if c < 90: t += .8*(90-c); a.append(f'condição {c:.0f}%')
+    c, r = cond(p, d), p.raw_match_sharpness/100; m, _ = d['minutos'].get(p.uid, (0, 0)); t, a = 0, []
+    if c < 90: t += .8*(90-c); a.append(f'condição {c:.0f}%' + (' prevista' if faltam(d) else ''))
     if r < 80: t += .15*(80-r)
     if r < 65: a.append(f'ritmo {r:.0f}%')
     k = MORAL.get(str(p.morale), 0); t += k
@@ -196,12 +219,12 @@ def fora(p, d):
     if v is None: return 'não está disponível no jogo'
     if p.uid in d['lesao']: return 'lesionado ('+d['lesao'][p.uid]+')'
     les = d.get('recente', {}).get(p.uid)
-    if les and les[0] < PARADO.get(les[1], 0): return f'lesionado há {les[0]} dias'
+    if les and les[0]+faltam(d) < PARADO.get(les[1], 0): return f'lesionado há {les[0]} dias'
     if v and v[3] == 1: return 'suspenso'
     for s in () if v and v[3] == 0 else p.suspensions or ():
         comp = getattr(s, 'competition_id', None)
         if comp is None or d['jogo'] is None or comp == d['jogo'].competition_id: return 'suspenso'
-    if p.raw_condition < COND_MIN*100: return f'cansado (condição {p.raw_condition/100:.0f}%)'
+    if cond(p, d) < COND_MIN: return f'cansado (condição {cond(p, d):.0f}%' + (' prevista)' if faltam(d) else ')')
 
 
 def escolher(d):
@@ -313,7 +336,7 @@ def main(origem, saida):
     saida = Path(saida)
     A = [T[0]]+['\t'.join(map(str, x)) for x in instrucoes(d, r)]
     J = ['/'.join(reversed(x.split('-'))) for x in d.get('datas') or []]      # dias de jogo: o plugin escala sozinho nesses dias
-    for f, l in ((saida.with_name('escalacao-datas.txt'), J), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
+    for f, l in ((saida.with_name('escalacao-datas.txt'), J), (saida.with_name('escalacao-habituais.txt'), [str(x) for x in habituais(d)]), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T)):
         t = f.with_suffix('.tmp'); t.write_text('\n'.join(l)+'\n', encoding='utf-8'); os.replace(t, f)
     return d, r, B, S
 

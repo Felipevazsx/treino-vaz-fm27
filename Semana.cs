@@ -30,6 +30,8 @@ internal sealed class SemanaPlano
     public List<(string Caminho, string Nome, string Tipo, int Geral, int Treino, int? Delta)> Fatores = new();
     public Dictionary<int, int?> DeltaArea = new();
     public List<string> Ajustes = new();
+    public int? Habituais;                  // quantos dos que costumam jogar estão no onze posto (só equipa principal)
+    public string LeituraDeLado;            // v1.28.0: porque não uso a eficácia lida hoje
 }
 
 internal static class Semana
@@ -113,7 +115,7 @@ internal static class Semana
             var lista = new List<SemanaPlano> { p1 };
             if (p1.Dias != null)
             {
-                var p2 = new SemanaPlano { Eq = eq, Hoje = p1.Hoje, Segunda = p1.Segunda.AddDays(7), Jogos = p1.Jogos, Areas = p1.Areas, Calendario = p1.Calendario, Fatores = p1.Fatores, DeltaArea = p1.DeltaArea };
+                var p2 = new SemanaPlano { Eq = eq, Hoje = p1.Hoje, Segunda = p1.Segunda.AddDays(7), Jogos = p1.Jogos, Areas = p1.Areas, Calendario = p1.Calendario, Fatores = p1.Fatores, DeltaArea = p1.DeltaArea, LeituraDeLado = p1.LeituraDeLado };
                 Planear(p2);
                 lista.Add(p2);
             }
@@ -149,8 +151,9 @@ internal static class Semana
                 var tatica = Pegar(v, e + ".team.Tactic");
                 if (tatica == null) { Planear(plano); pronto(plano); return; }
                 Segurar(e + ".T", tatica);
-                LerTodos(new[] { e + ".T.TacticalEffectiveness" }, w =>
+                ContarHabituais(eq, n => LerTodos(new[] { e + ".T.TacticalEffectiveness" }, w =>
                 {
+                    plano.Habituais = n;
                     var ef = Pegar(w, e + ".T.TacticalEffectiveness");
                     for (int i = 0; i < 8; i++)
                     {
@@ -161,9 +164,23 @@ internal static class Semana
                     try { LerFatores(plano, ef); } catch (Exception ex) { plano.Info += " (fatores: " + ex.Message + ")"; }
                     Planear(plano);
                     pronto(plano);
-                });
+                }));
             });
         });
+    }
+
+    /// Quantos dos que costumam jogar (escalacao-habituais.txt, do último save) estão no onze posto agora. null = não se sabe.
+    static void ContarHabituais(Equipe eq, Action<int?> pronto)
+    {
+        var quem = new HashSet<long>();
+        try
+        {
+            string f = System.IO.Path.Combine(Plugin.Pasta, "escalacao-habituais.txt");
+            if (eq.Principal && System.IO.File.Exists(f)) foreach (var l in System.IO.File.ReadAllLines(f)) if (long.TryParse(l, out var id)) quem.Add(id);
+        }
+        catch { }
+        if (quem.Count == 0) { pronto(null); return; }
+        Tatica.Selecao(eq, 11, (_, s) => pronto(s.Count < LugaresRegra.Minimo ? null : s.Count(x => quem.Contains(x.Id))));
     }
 
     // ---------------- página Eficácia táctica completa ----------------
@@ -231,17 +248,23 @@ internal static class Semana
         }
         catch { }
         int hoje = p.Hoje.DayNumber;
+        var daEquipa = hist.Where(h => h.Eq == p.Eq.Nome).Select(h => (h.Dia, h.Cam, h.V)).ToList();
+        var reservas = EficaciaRegra.DiasDeReservas(daEquipa);
+        var (usar, porque) = EficaciaRegra.Ver(hoje, achados.GroupBy(a => a.Caminho).ToDictionary(g => g.Key, g => g.First().Geral), daEquipa, p.Habituais);
+        p.LeituraDeLado = porque;
         int? Delta(string cam, int atual)
         {
-            var ant = hist.Where(h => h.Eq == p.Eq.Nome && h.Cam == cam && h.Dia <= hoje - 10).OrderByDescending(h => h.Dia).FirstOrDefault();
+            var ant = hist.Where(h => h.Eq == p.Eq.Nome && h.Cam == cam && h.Dia <= hoje - 10 && !reservas.Contains(h.Dia)).OrderByDescending(h => h.Dia).FirstOrDefault();
             return ant.Cam == null || atual < 0 ? null : atual - ant.V;
         }
         var novas = new List<string>();
-        foreach (var (cam, g, t) in achados)
+        if (p.Habituais is int nh && !daEquipa.Any(h => h.Dia == hoje)) novas.Add($"{hoje};{p.Eq.Nome};{EficaciaRegra.Marca};{nh}");
+        foreach (var (cam, lido, t) in achados)
         {
-            if (!hist.Any(h => h.Dia == hoje && h.Eq == p.Eq.Nome && h.Cam == cam)) novas.Add($"{hoje};{p.Eq.Nome};{cam};{g}");
+            int g = usar != null && usar.TryGetValue(cam, out var u) ? u : lido;
+            if (!hist.Any(h => h.Dia == hoje && h.Eq == p.Eq.Nome && h.Cam == cam)) novas.Add($"{hoje};{p.Eq.Nome};{cam};{lido}");      // no histórico fica sempre o que o jogo mostrou
             int area = Array.FindIndex(AreasCampo, a => cam.EndsWith("." + a) && cam.Contains("TacticalUnderstanding"));
-            if (area >= 0) { p.DeltaArea[area] = Delta(cam, g); continue; }
+            if (area >= 0) { p.DeltaArea[area] = Delta(cam, g); int ia = p.Areas.FindIndex(a => a.Sessao == area); if (usar != null && ia >= 0) p.Areas[ia] = (p.Areas[ia].Area, area, g, p.Areas[ia].Treino); continue; }
             var tr = Traduzir(cam);
             if (tr == null) continue;
             p.Fatores.Add((cam, tr.Value.Nome, tr.Value.Tipo, g, t, Delta(cam, g)));
@@ -291,6 +314,7 @@ internal static class Semana
         p.Ajustes.Add(carga == 2 ? $"plantel em forma (condição média {cond}%) → 3 turnos de trabalho"
                     : carga == 1 ? $"plantel algo cansado (condição média {cond}%) → S3 dos dias livres vira Recuperação"
                     : $"plantel cansado (condição média {cond}%) → S3 vira Descanso até recuperar");
+        if (p.LeituraDeLado != null) p.Ajustes.Add(p.LeituraDeLado);
         if (coesao) p.Ajustes.Add("relações/adesão fracas → Coesão de Grupo nos dias pós-jogo (máx. 2 por semana)");
         if (adversario) p.Ajustes.Add("conhecimento do adversário fraco → preparação também 2 dias antes do jogo");
 

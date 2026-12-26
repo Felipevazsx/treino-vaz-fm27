@@ -75,6 +75,10 @@ internal static class Escalacao
             try
             {
                 string f = Path.Combine(Plugin.Pasta, "escalacao-lugares.txt");
+                // v1.28.0: quem foi vendido ou emprestado deixa o lugar vazio e o jogo não o devolve. Se os outros batem com a última leitura, a tática é a mesma e uso-a
+                var antes = File.Exists(f) ? File.ReadAllLines(f).ToList() : new List<string>();
+                if (LugaresRegra.MesmaTatica(antes, x.Select(z => (z.Indice, z.Posicao, z.PosicaoSemBola)).ToList()))
+                { Plugin.Log.LogInfo($"[Treino] onze: {11 - x.Count} lugares vazios, a tática é a da última leitura"); fim(true, false); return; }
                 string novo = string.Join("\n", x.OrderBy(z => z.Indice).Select(z => $"{z.Indice}\t{z.Posicao}\t{z.PosicaoSemBola}"));
                 ok = x.Count == 11;
                 mudou = !File.Exists(f) || File.ReadAllText(f) != novo;
@@ -162,8 +166,13 @@ internal static class Escalacao
                         foreach (var x in sel) pessoas[x.Id] = x.Pessoa;
                         var agora = sel.ToDictionary(x => x.Indice, x => x.Id);
                         Plugin.Log.LogInfo("[Treino] onze antes: " + string.Join(", ", sel.Select(x => $"{x.Indice}={x.Id}@{x.Posicao}")));
-                        if (tatica == null || Enumerable.Range(0, 11).Any(i => !agora.ContainsKey(i))) { fim("Onze: não consegui ler os 11 lugares da tática, não mexi na equipa. Abre o ecrã da tática e confirma que ninguém falta."); return; }
-                        var errado = Enumerable.Range(0, 11).Where(i => !MesmoLugar(onze[i].Lugar, sel.First(x => x.Indice == i).Posicao)).ToList();
+                        if (tatica == null || agora.Count < LugaresRegra.Minimo) { fim("Onze: não consegui ler os 11 lugares da tática, não mexi na equipa. Abre o ecrã da tática e tenta outra vez."); return; }
+                        // v1.28.0: lugar vazio = 0 (quem lá estava saiu do clube); a posição dele vem da última leitura completa
+                        var posicoes = sel.ToDictionary(x => x.Indice, x => x.Posicao);
+                        foreach (var (i, com, _) in LugaresRegra.DoFicheiro(Path.Combine(Plugin.Pasta, "escalacao-lugares.txt"))) posicoes.TryAdd(i, com);
+                        if (Enumerable.Range(0, 11).Any(i => !posicoes.ContainsKey(i))) { fim("Onze: há lugares vazios e não sei que posição são. Preenche-os à mão e clica outra vez."); return; }
+                        LugaresRegra.Cheio(agora);
+                        var errado = Enumerable.Range(0, 11).Where(i => !MesmoLugar(onze[i].Lugar, posicoes[i])).ToList();
                         if (errado.Count > 0) { fim("Onze: a tática do jogo não é a do save (" + string.Join(", ", errado.Select(i => onze[i].Lugar)) + "). Grava e clica outra vez. Não mexi na equipa."); return; }
                         var falta = onze.Where(x => !pessoas.ContainsKey(x.Id)).ToList();
                         if (falta.Count > 0) { fim("Onze: não encontrei no jogo " + string.Join(", ", falta.Select(x => x.Nome)) + ". Não mexi na equipa."); return; }
@@ -188,9 +197,9 @@ internal static class Escalacao
                             var novo = s2.ToDictionary(x => x.Indice, x => x.Id);
                             int certos = Enumerable.Range(0, 11).Count(i => novo.TryGetValue(i, out var q) && q == onze[i].Id);
                             if (certos < 11 && vez < 2) { Conferir(vez + 1); return; }
-                            if (!Enumerable.Range(0, 11).All(novo.ContainsKey)) { fim("Onze: não consegui reler a tática. " + Feitas()); return; }
+                            if (novo.Count < LugaresRegra.Minimo) { fim("Onze: não consegui reler a tática. " + Feitas()); return; }
                             Plugin.Log.LogInfo($"[Treino] onze seguido: {pedidos} trocas, {certos} de 11 lugares certos");
-                            agora = novo; enviadas = pedidos; Lugar_(0);
+                            LugaresRegra.Cheio(novo); agora = novo; enviadas = pedidos; Lugar_(0);
                         }));
                         void Lugar_(int k)
                         {
@@ -263,7 +272,7 @@ internal static class Escalacao
                         void Confirmar(int k, int vez) => Depois(0.2f, () => Tatica.Selecao(eq, 11, (_, s2) =>
                         {
                             var novo = s2.ToDictionary(x => x.Indice, x => x.Id);
-                            if (novo.TryGetValue(k, out var q) && q == onze[k].Id) { enviadas++; agora = novo; if (Enumerable.Range(0, 11).All(novo.ContainsKey)) { Lugar_(k + 1); return; } }
+                            if (novo.TryGetValue(k, out var q) && q == onze[k].Id) { enviadas++; LugaresRegra.Cheio(novo); agora = novo; Lugar_(k + 1); return; }
                             else if (vez < 2) { Confirmar(k, vez + 1); return; }
                             Plugin.Log.LogWarning("[Treino] onze parou: " + string.Join(", ", s2.Select(x => $"{x.Indice}={x.Id}")));
                             fim($"Onze: o jogo não pôs {onze[k].Nome} em {onze[k].Lugar}. " + Feitas());
@@ -294,7 +303,7 @@ internal static class Escalacao
                     if (certas-- > 0) { Anular(); Depois(0.3f, Um); return; }
                     Tatica.Selecao(eq, 11, (_, s) =>
                     {
-                        if (original != null && original.All(o => s.Any(x => x.Indice == o.Key && x.Id == o.Value))) { fim("Desfeito: o onze voltou ao que era."); return; }
+                        if (original != null && original.All(o => o.Value == 0 ? s.All(x => x.Indice != o.Key) : s.Any(x => x.Indice == o.Key && x.Id == o.Value))) { fim("Desfeito: o onze voltou ao que era."); return; }
                         if (extra-- <= 0) { fim("Desfiz as minhas mudanças, mas o onze não ficou igual ao de antes. Confere no ecrã da tática."); return; }
                         Anular(); Depois(0.3f, Um);
                     });

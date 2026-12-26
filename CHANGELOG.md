@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.28.0 (26/12/2026)
+
+**Onze antecipado com a condição do dia do jogo, lugares vazios e semana sem leituras de reservas.** O onze escolhido dias antes usava o cansaço do momento e punha reservas: em 09/01/2028 deixou de fora oito titulares para um jogo a 15/01, quando já estavam acima de 90%. Agora prevê a recuperação até ao jogo (78% do cansaço sobra por dia, medido no jogo); com os dados reais desse dia escolhe os mesmos onze que escolheria no dia da partida. Um jogador vendido ou emprestado deixava o lugar vazio e o plugin recusava-se a escalar: agora reconhece a tática pelos outros lugares e preenche-o. A eficácia tática mede quem está no onze, por isso a semana de treino ia atrás de quedas que não existiam: leituras com menos de sete habituais ficam de lado, e uma queda brusca só conta à terceira leitura. O histórico guarda sempre o que o jogo mostrou. Inclui testes. Preencher lugares vazios e a contagem de habituais ainda por ver no jogo.
+
 ## 1.27.2 (26/12/2026)
 
 **Folga no preço mínimo dos jogadores protegidos.** A percentagem mínima de quem tem um preço fixado sai do valor no save, mas a proposta é comparada com o valor ao vivo no jogo, que pode ser mais baixo. Volta a ser pelo menos 150% e leva 15% de folga, para nunca sair abaixo do preço decidido. Só muda o script do diretor; o plugin continua na 1.27.1.
