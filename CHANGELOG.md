@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.32.1 (31/12/2026)
+
+**ESCALAR ONZE aceita táticas com alas recuados.** O rótulo Ala serve para os médios-ala e para os alas recuados, mas a conferência antes de mexer na equipa só aceitava os primeiros. Toda a tática com alas recuados era recusada com o aviso de que não era a do save, e gravar outra vez não resolvia. A regra passou para LugaresRegra, com testes que usam as posições devolvidas pelo jogo.
+
 ## 1.32.0 (31/12/2026)
 
 **Carreira nova com a tática vazia e painel separado por carreira.** Numa carreira nova o onze está vazio e o plugin só contava lugares com jogador: lia zero lugares e dizia que não conseguia ler a tática. Passa a contar um lugar vazio desde que o jogo diga a posição, e a mensagem explica o que fazer se não disser. As sugestões, os mínimos de propostas e as ordens de venda passavam de uma carreira para a outra; agora cada uma tem os seus, guardados e trazidos de volta ao mudar de save. Testado fora do jogo, falta provar no jogo.

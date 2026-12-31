@@ -154,6 +154,11 @@ namespace TreinoVaz
             Ver(!LugaresRegra.MesmaTatica(tat, LugaresRegra.Das(tat)) && !LugaresRegra.MesmaTatica(tat, nove.Take(6).ToList()) && !LugaresRegra.MesmaTatica(new string[0], nove), "completa, quase vazia ou sem leitura anterior: não se completa");
             nove[3] = (nove[3].Indice, 999, nove[3].Sem); Ver(!LugaresRegra.MesmaTatica(tat, nove), "outra tática não se completa com a antiga");
             var cheio = new Dictionary<int, long> { [0] = 5 }; LugaresRegra.Cheio(cheio); Ver(cheio.Count == 11 && cheio[0] == 5 && cheio[10] == 0, "lugares vazios ficam a 0");
+            // v1.32.1: as duas táticas em uso, com as posições que o jogo devolveu e os rótulos que o script escreve
+            bool Bate(string rot, params long[] pos) => rot.Split(',').Select((x, i) => LugaresRegra.MesmoLugar(x, pos[i])).All(x => x);
+            Ver(Bate("Goleiro,Zagueiro,Zagueiro,Zagueiro,Ala direito (sem bola DR),Ala esquerdo (sem bola DL),Meia (sem bola DM),Meia (sem bola DM),Atacante (sem bola AMC),Atacante,Atacante", 1, 16, 16, 16, 32, 64, 1024, 1024, 16384, 16384, 16384), "tática com alas recuados é reconhecida");
+            Ver(Bate("Goleiro,Zagueiro,Volante (sem bola DC),Zagueiro,Ala direito,Ala esquerdo,Meia (sem bola DM),Meia,Atacante,Atacante,Atacante", 1, 16, 128, 16, 32, 64, 1024, 1024, 16384, 16384, 16384), "saída com volante e alas recuados é reconhecida");
+            Ver(Bate("Ala direito,Ala esquerdo", 256, 512) && !LugaresRegra.MesmoLugar("Ala direito", 16) && !LugaresRegra.MesmoLugar("Zagueiro", 128), "médios-ala continuam a servir e a tática trocada continua recusada");
             // v1.28.0: eficácia lida com reservas no onze (números reais do Girona, 25/12/2027 a 10/01/2028)
             const string E = EficaciaRegra.Entendimento, FB = E + ".InPossessionShape", AD = "NextMatchInformation";
             List<(int, string, int)> H(params (int D, int En, int Fb)[] l) => l.SelectMany(x => new[] { (x.D, E, x.En), (x.D, FB, x.Fb), (x.D, AD, 79) }).ToList();

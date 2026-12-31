@@ -143,16 +143,6 @@ internal static class Escalacao
         Enviar(tatica, EventoEscolher, TypedValue.Create<Record>(r));
     }
 
-    /// A posição com bola do lugar bate com o rótulo da sugestão? (se a tática mudou depois do save, não mexo em nada)
-    static bool MesmoLugar(string rotulo, long posicao)
-    {
-        long p = Tatica.SoLugar(posicao);
-        long grupo = rotulo.StartsWith("Goleiro") ? 1L : rotulo.StartsWith("Zagueiro") ? 16L : rotulo.StartsWith("Volante") ? 128L
-            : rotulo.StartsWith("Atacante") ? 16384L : rotulo.StartsWith("Meia ofensivo") ? 8192L : rotulo.StartsWith("Meia") ? 1024L
-            : rotulo.StartsWith("Ala") ? 256L | 512L : rotulo.StartsWith("Lateral") ? 4L | 8L | 32L | 64L : 2048L | 4096L | 32768L | 65536L;
-        return (p & grupo) != 0;
-    }
-
     static string Nome(long id) => Lista.FirstOrDefault(x => x.Id == id)?.Nome ?? id.ToString();
 
     /// Põe na tática o onze sugerido, um lugar de cada vez, e confirma cada um lendo a tática outra vez. Para no primeiro que falhar.
@@ -186,7 +176,7 @@ internal static class Escalacao
                         foreach (var (i, com, _) in LugaresRegra.DoFicheiro(Path.Combine(Plugin.Pasta, "escalacao-lugares.txt"))) posicoes.TryAdd(i, com);
                         if (Enumerable.Range(0, 11).Any(i => !posicoes.ContainsKey(i))) { fim("Onze: há lugares vazios e não sei que posição são. Preenche-os à mão e clica outra vez."); return; }
                         LugaresRegra.Cheio(agora);
-                        var errado = Enumerable.Range(0, 11).Where(i => !MesmoLugar(onze[i].Lugar, posicoes[i])).ToList();
+                        var errado = Enumerable.Range(0, 11).Where(i => !LugaresRegra.MesmoLugar(onze[i].Lugar, Tatica.SoLugar(posicoes[i]))).ToList();
                         if (errado.Count > 0) { fim("Onze: a tática do jogo não é a do save (" + string.Join(", ", errado.Select(i => onze[i].Lugar)) + "). Grava e clica outra vez. Não mexi na equipa."); return; }
                         var falta = onze.Where(x => !pessoas.ContainsKey(x.Id)).ToList();
                         if (falta.Count > 0) { fim("Onze: não encontrei no jogo " + string.Join(", ", falta.Select(x => x.Nome)) + ". Não mexi na equipa."); return; }
