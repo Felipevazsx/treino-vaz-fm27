@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.33.1 (31/12/2026)
+
+**Cortes do risco de lesão acertados com o ecrã do jogo.** A 1.33.0 tratava 275 como risco muito alto. Comparado com o ecrã Análise de Risco, o plantel todo no mesmo dia (18/01/2026): 83 a 87 é fraco, 165 a 194 é elevado e 275 é alto. Quase todos os titulares ficam em 275 no dia a seguir a um jogo, por isso iam todos para Meia Intensidade. Agora risco alto só tira a Dupla e Meia fica para muito alto (corte estimado em 330, ainda não visto no ecrã). No onze, risco alto só avisa.
+
 ## 1.33.0 (31/12/2026)
 
 **Ciclo de treino à segunda-feira, com o jogo parado, e risco de lesão lido na escala certa.** Visto em três partidas do Paulista. O ciclo contava 7 dias desde o último, por isso ficava preso a meio da semana: agora volta à segunda-feira. Começava com o jogo ainda a passar os dias e lia só parte da equipa: agora espera que o jogo pare e, enquanto trabalha, o botão Continuar não recebe cliques (no máximo 3 minutos). O risco de lesão era lido de 0 a 4, mas o jogo usa um número sem teto (275 = muito alto, 165 = alto, 84 = abaixo da média): agora limita a Dupla Intensidade e pesa na escolha do onze, tal como o teste físico. O banco vazio, ou com o lugar de quem foi vendido, passa a ser preenchido. O aviso de inscrição diz primeiro quem é o melhor de fora. Se muitas mudanças de treino não pegam, o relatório explica porquê.

@@ -16,7 +16,7 @@ import contratar as C, evolucao as V
 JOVENS, IDADE_JOVEM, BANCO = 3, 21, 12
 COND_MIN = 75          # abaixo disto não começa o jogo
 PARADO = {1: 5, 2: 14, 3: 21}      # dias sem jogar depois de uma lesão pequena, média ou grave (estimativa: o save não diz bem quando volta)
-RISCO_MUITO_ALTO, DESC_RISCO, DESC_TESTE = 250, 12, 10     # 275 = "Muito Alto" no ecrã do jogo (15/01/2026). Os descontos são escolha minha, não medidos
+RISCO_ALTO, RISCO_MUITO_ALTO, DESC_RISCO, DESC_TESTE = 220, 330, 12, 10     # 275 = "Alto" no ecrã do jogo (18/01/2026); "Muito Alto" é estimado. Descontos: escolha minha, não medidos
 RECUPERA = .78         # por dia sobra 78% do cansaço. Medido no Girona de 09 para 15/01/2028: 65→94, 63→94, 73→96, 68→91 (previsto 92, 92, 94, 93)
 MORAL = {'extremely_poor': 4, 'very_poor': 3, 'poor': 2}
 
@@ -243,6 +243,7 @@ def estado(p, d):
     if les and les[1] > 1: t += 5; a.append(f'lesão há {les[0]} dias')
     v = (d.get('vivo') or {}).get(p.uid) or ()
     if len(v) > 6 and v[6] is not None and v[6] >= RISCO_MUITO_ALTO: t += DESC_RISCO; a.append('risco de lesão MUITO ALTO')
+    elif len(v) > 6 and v[6] is not None and v[6] >= RISCO_ALTO: a.append('risco de lesão alto')      # sem desconto: a condição baixa, que é a causa, já desconta
     if len(v) > 7 and v[7]: t += DESC_TESTE; a.append('em teste físico')
     t += 6*max(0, 1-m/600)                      # conhece a tática: desconto some aos 600 minutos no time principal
     if m < 200: a.append(f'pouco habituado à tática ({m} min)')

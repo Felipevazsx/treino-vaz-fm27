@@ -212,7 +212,7 @@ namespace TreinoVaz
             Ver(!CicloRegra.Vence(S(12), S(18), 7) && CicloRegra.Vence(S(12), S(19), 7) && !CicloRegra.Vence(S(12), S(19), 14) && CicloRegra.Vence(0, S(15), 7), "segunda a segunda; outro intervalo escolhido mantém-se");
             Ver(CicloRegra.Faltam(S(14), S(15), 7) == 4 && CicloRegra.Faltam(S(12), S(19), 7) == 0, "dias que faltam pela mesma regra");
             Ver(CicloRegra.ConversaCedo(4, 7) && !CicloRegra.ConversaCedo(5, 7) && CicloRegra.ConversaCedo(9, 10), "conversa não perde uma semana quando o ciclo volta à segunda");
-            Ver(Fisio.TetoRisco(275) == 1 && Fisio.TetoRisco(165) == 2 && Fisio.TetoRisco(84) == 3 && Fisio.TetoRisco(null) == 3, "risco lido na escala do jogo limita a intensidade");
+            Ver(Fisio.TetoRisco(385) == 1 && Fisio.TetoRisco(275) == 2 && Fisio.TetoRisco(194) == 3 && Fisio.TetoRisco(84) == 3 && Fisio.TetoRisco(null) == 3, "risco lido na escala do jogo limita a intensidade");
             Ver(LugaresRegra.BancoServe(true, false, true) && !LugaresRegra.BancoServe(true, false, false) && !LugaresRegra.BancoServe(false, true, true), "banco vazio só pelo caminho provado");
             Ver(string.Join(",", LugaresRegra.Destinos(new() { [0] = 1 }, new long[] { 8, 9 }, 2)) == "11,12" && string.Join(",", LugaresRegra.Destinos(new() { [0] = 1, [11] = 8, [12] = 7 }, new long[] { 8, 9 }, 2)) == "12", "banco vazio enche do primeiro lugar; com gente, entra por quem sobra");
             Ver(string.Join(",", LugaresRegra.Destinos(new() { [0] = 1, [11] = 8, [13] = 7 }, new long[] { 8, 9, 7 }, 3)) == "12", "o lugar de quem foi vendido também se enche");

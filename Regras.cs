@@ -37,7 +37,7 @@ internal static class Regras
     /// Nível de risco de lesão 0..4 (0 baixo ... 4 muito alto), venha número ou texto.
     public static int NivelRisco(Jogador j)
     {
-        if (j.RiscoNivel.HasValue) return j.RiscoNivel >= Fisio.RiscoMuitoAlto ? 4 : j.RiscoNivel >= Fisio.RiscoAlto ? 3 : j.RiscoNivel >= 100 ? 1 : 0;
+        if (j.RiscoNivel.HasValue) return j.RiscoNivel >= Fisio.RiscoMuitoAlto ? 4 : j.RiscoNivel >= Fisio.RiscoAlto ? 3 : j.RiscoNivel >= 150 ? 2 : j.RiscoNivel >= 100 ? 1 : 0;
         string r = j.Risco ?? "";
         if (Contem(r, "muito alto", "very high")) return 4;
         if (Contem(r, "alto", "high")) return 3;

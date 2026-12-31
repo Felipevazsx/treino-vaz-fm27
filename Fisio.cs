@@ -7,9 +7,10 @@ internal static class Fisio
     public const int PedeMeia = 10000, PedeNormal = 10001;
     public const int MaximoPorJogador = 2;       // Dupla → Normal → Meia; mais do que isto seria um vai-e-vem
 
-    /// v1.33.0: o risco de lesão que o jogo dá é um número sem teto. Comparado com o ecrã "Análise de Risco" em 15/01/2026:
-    /// 275 = "Muito Alto", 165 = "Alto", 84 = "abaixo da média". Antes lia-se como 0 a 4, por isso até o 84 era risco máximo e ninguém o usava.
-    public const int RiscoAlto = 150, RiscoMuitoAlto = 250;      // os cortes são meus, a meio dos valores vistos
+    /// v1.33.1: o risco de lesão que o jogo dá é um número. Comparado com o ecrã "Análise de Risco" no mesmo dia, o plantel todo (18/01/2026):
+    /// 83 a 87 = "Fraco", 165 a 194 = "Elevado", 275 = "Alto". O "Muito Alto" não tinha ninguém nesse dia; o corte dele sai do máximo visto noutro save (385).
+    /// Quase todos os titulares ficam em 275 no dia a seguir a um jogo, por isso "Alto" só tira a Dupla. Meia Intensidade é só para "Muito Alto".
+    public const int RiscoAlto = 220, RiscoMuitoAlto = 330;
 
     /// A intensidade mais alta que o risco deixa: 1 = Meia, 2 = Normal, 3 = Dupla.
     public static int TetoRisco(long? risco) => risco >= RiscoMuitoAlto ? 1 : risco >= RiscoAlto ? 2 : 3;
