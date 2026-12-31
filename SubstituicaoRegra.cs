@@ -83,6 +83,12 @@ internal static class SubstituicaoRegra
         return r;
     }
 
+    public enum Papel { Fora, Campo, Banco }
+
+    /// v1.35.1: o jogo dá lugar -1 a quem saiu E a todo o banco que ainda não entrou (28/01/2026: 11 em campo, 0 no banco, nenhuma troca possível).
+    public static Papel Onde(int lugar, bool suplente, int entrou, int saiu, bool vermelho)
+        => vermelho || saiu > 0 ? Papel.Fora : lugar is >= 0 and < 11 ? Papel.Campo : suplente && entrou <= 0 ? Papel.Banco : Papel.Fora;
+
     /// v1.35.0: o que o plugin troca sozinho. Exige dados completos (11 em campo, o jogo a dizer quantas trocas restam) e deixa ao treinador o que é discutível:
     /// guarda-redes, quem marcou ou está a decidir com o jogo por resolver, e quem entraria sem nível conhecido para o lugar.
     public static (List<Troca> Fazer, List<Troca> SoAvisar) Separar(IReadOnlyList<Troca> l, int emCampo, long? restamJogo, long? paragensJogo, Janela janela, int vantagem, Func<long, int, double?> valor)

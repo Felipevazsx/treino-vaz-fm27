@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.35.1 (31/12/2026)
+
+**As trocas automáticas não viam o banco.** Na primeira partida com a 1.35.0 (28/01/2026) o plugin leu 11 em campo e 0 no banco e não trocou ninguém: o jogo dá lugar -1 a todos os suplentes que ainda não entraram, e o código tomava-os por jogadores que já tinham saído. Agora o papel vem de ser suplente, ter entrado ou ter saído, e o lugar de cada suplente é lido na tática da partida. Se a tática estiver aberta, volta a tentar em vez de perder a janela; o comando 'partida trocar' repete a tentativa. O teste novo usa os números dessa partida. A execução da troca continua por provar em jogo.
+
 ## 1.35.0 (31/12/2026)
 
 **Substituições automáticas durante a partida.** O plugin passa a fazer sozinho as trocas claras: abre a tática da partida, escolhe quem entra, relê os 11 lugares e só confirma se estiverem certos; caso contrário cancela e avisa. Só mexe com os dados completos, nunca com a tática aberta pelo treinador, e deixa para ele quem está a decidir um jogo por resolver. Desliga-se em Partida/TrocarSozinho. O formato foi visto numa troca feita à mão; falta provar a execução numa partida. Também segura o botão Continuar enquanto calcula o onze do dia, para não se entrar em campo com a equipa antiga.

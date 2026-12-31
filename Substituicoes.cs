@@ -45,6 +45,9 @@ internal static class Substituicoes
     /// Comando "partida": lê uma vez e escreve tudo o que viu em partida-lida.txt.
     public static void Mostrar(Action<string, string, float> avisar, Action<string> fim) => Ler(true, avisar, () => fim("partida lida"));
 
+    /// Comando "partida trocar": esquece as janelas já vistas e tenta outra vez, com os mesmos travões. Para provar sem reiniciar o jogo.
+    public static void Repetir(Action<string, string, float> avisar, Action<string> fim) { avisados.Clear(); Ler(false, avisar, () => fim("partida lida outra vez")); }
+
     static double? Valor(long id, int lugar) => tabela.TryGetValue(id, out var x) && lugar is >= 0 and < 11 ? x.Niveis[lugar] : null;
 
     static void LerTabela()
@@ -95,8 +98,9 @@ internal static class Substituicoes
                         int k = lugar.TryGetValue(id, out int kk) ? kk : -1; string nome = tabela.TryGetValue(id, out var tt) ? tt.Nome : "ficha " + id;
                         s.AppendLine(string.Join("\t", id, nome, k, cond, Texto(C("ConditionString")), nota.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Verdade(C("YellowCardedInMatch")) ? "amarelo" : "", verm ? "vermelho" : "", les ? "lesão " + Texto(C("MatchInjuryType")) : "", supl ? "suplente" : "titular", entrou, saiu));
                         if (entrou > 0) entradas.Add(entrou);
-                        if (cond < 0 || verm || saiu > 0 || k < 0) continue;      // um pedido por cumprir (à espera da paragem) já não conta      // provado em 21/01/2026: quem entra herda o lugar de quem saiu, e quem sai fica com -1
-                        if (k < 11) { if (!inicial.ContainsKey(id)) inicial[id] = cond; onze.Add(new(k, id, nome, cond, nota, Verdade(C("YellowCardedInMatch")), les, entrou)); }
+                        var papel = cond < 0 ? SubstituicaoRegra.Papel.Fora : SubstituicaoRegra.Onde(k, supl, entrou, saiu, verm);
+                        if (papel == SubstituicaoRegra.Papel.Fora) continue;
+                        if (papel == SubstituicaoRegra.Papel.Campo) { if (!inicial.ContainsKey(id)) inicial[id] = cond; onze.Add(new(k, id, nome, cond, nota, Verdade(C("YellowCardedInMatch")), les, entrou)); }
                         else if (!les) banco.Add(new(id, nome, cond));
                     }
                     var (feitas, paragens) = SubstituicaoRegra.Feitas(entradas);
@@ -106,6 +110,7 @@ internal static class Substituicoes
                     if (janela != SubstituicaoRegra.Janela.Intervalo && param <= 0) restam = 0;
                     var l = SubstituicaoRegra.Sugerir(janela, minuto, nos - eles, restam, onze.Where(x => !pedidos.Contains(x.Id)).ToList(), banco.Where(x => !pedidos.Contains(x.Id)).ToList(), Valor, x => inicial.TryGetValue(x, out int c) ? c : null, Limite);
                     s.AppendLine($"janela {janela}\trestam {restam} (jogo: {restamJogo?.ToString() ?? "?"})\tparagens {param} (jogo: {paramJogo?.ToString() ?? "?"})\t{onze.Count} em campo, {banco.Count} no banco\t{(l.Count == 0 ? "nenhuma troca" : SubstituicaoRegra.Texto(l))}");
+                    if (banco.Count == 0 && onze.Count > 0 && avisados.Add("sem banco")) Plugin.Log.LogWarning("[Treino] partida: não vi ninguém no banco, assim não há trocas");
                     // uma vez por janela; uma lesão avisa logo, uma vez por jogador
                     string chave = l.Any(x => x.Sai.Lesao) ? "lesao" + l.First(x => x.Sai.Lesao).Sai.Id : janela.ToString();
                     bool novo = (janela != SubstituicaoRegra.Janela.Nenhuma || l.Count > 0) && onze.Count >= 7 && avisados.Add(chave);
@@ -117,10 +122,11 @@ internal static class Substituicoes
                     if (!novo || l.Count == 0) { fim(); return; }
                     var tatica = Pegar(w, e + ".match.Tactic");
                     var (fazer, _) = SubstituicaoRegra.Separar(l, onze.Count, restamJogo, paramJogo, janela, nos - eles, Valor);
-                    if (Sozinho && fazer.Count > 0 && tatica != null && fazer.All(x => pessoas.ContainsKey(x.Entra.Id) && lugar[x.Entra.Id] > 10))
+                    if (Sozinho && fazer.Count > 0 && tatica != null && fazer.All(x => pessoas.ContainsKey(x.Entra.Id)))
                     {
-                        if (Partida.TaticaAberta()) Plugin.Log.LogInfo("[Treino] partida: a tática está aberta, só aviso");
-                        else { Trocar(tatica, fazer, l.Except(fazer).ToList(), pessoas, lugar, minuto, avisar); fim(); return; }
+                        // com a tática aberta avisa uma vez e volta a tentar na leitura seguinte, em vez de perder a janela
+                        if (Partida.TaticaAberta()) { avisados.Remove(chave); if (!avisados.Add("ocupada " + chave)) { fim(); return; } }
+                        else { Trocar(tatica, fazer, l.Except(fazer).ToList(), pessoas, minuto, avisar); fim(); return; }
                     }
                     avisar($"TREINO VAZ, {minuto}': {(l.Count == 1 ? "sugiro 1 troca" : $"sugiro {l.Count} trocas")} (restam {restam})", string.Join("\n", l.Select(x => SubstituicaoRegra.Texto(new[] { x }))), 25f);
                 }
@@ -131,7 +137,7 @@ internal static class Substituicoes
     }
 
     /// Faz o mesmo que o treinador no ecrã: abre a tática da partida, escolhe quem entra, relê os 11 lugares e só confirma se estiverem certos. Senão cancela tudo.
-    static void Trocar(TypedValue tatica, List<SubstituicaoRegra.Troca> l, List<SubstituicaoRegra.Troca> soAvisar, Dictionary<long, TypedValue> pessoas, Dictionary<long, int> lugar, int minuto, Action<string, string, float> avisar)
+    static void Trocar(TypedValue tatica, List<SubstituicaoRegra.Troca> l, List<SubstituicaoRegra.Troca> soAvisar, Dictionary<long, TypedValue> pessoas, int minuto, Action<string, string, float> avisar)
     {
         aTrocar = true; trocarAte = Time.unscaledTime + 30f; bool aberta = false;
         string Linhas_(IEnumerable<SubstituicaoRegra.Troca> x) => string.Join("\n", x.Select(t => SubstituicaoRegra.Texto(new[] { t })));
@@ -150,14 +156,19 @@ internal static class Substituicoes
             {
                 var antes = Onze(s);
                 if (antes.Count != 11 || l.Any(t => !antes.TryGetValue(t.Sai.Lugar, out long q) || q != t.Sai.Id)) { Desistir($"li {antes.Count} lugares ou o onze não é o que eu vi"); return; }
-                Pedir(0, antes);
+                // o jogo só diz o lugar de quem está em campo (-1 a todo o banco): o lugar de cada suplente vem da própria tática
+                Tatica.Banco(tatica, antes, 23, todos => Passo(() =>
+                {
+                    if (todos == null || l.Any(t => !todos.Any(x => x.Key > 10 && x.Value == t.Entra.Id))) { Desistir("não encontrei no banco da tática quem ia entrar"); return; }
+                    Pedir(0, antes, l.ToDictionary(t => t.Entra.Id, t => todos.First(x => x.Key > 10 && x.Value == t.Entra.Id).Key));
+                }));
             }))));
         });
-        void Pedir(int i, Dictionary<int, long> antes) => Passo(() =>
+        void Pedir(int i, Dictionary<int, long> antes, Dictionary<long, int> lugar) => Passo(() =>
         {
             if (i == l.Count) { Depois(0.3f, () => Conferir(0, antes)); return; }
             var t = l[i]; Escalacao.Por(tatica, t.Sai.Lugar, pessoas[t.Entra.Id], t.Entra.Id, lugar[t.Entra.Id]);
-            Depois(0.2f, () => Pedir(i + 1, antes));
+            Depois(0.2f, () => Pedir(i + 1, antes, lugar));
         });
         void Conferir(int vez, Dictionary<int, long> antes) => Passo(() => Tatica.SelecaoDe(tatica, 11, (_, s) => Passo(() =>
         {

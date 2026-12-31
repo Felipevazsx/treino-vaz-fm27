@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.1")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -132,6 +132,7 @@ public class Painel : MonoBehaviour
                     else if (cmd.StartsWith("propostas")) Propostas.Tratar(true, x => Plugin.Log.LogInfo("[Treino] propostas, só ver: " + x));
             else if (cmd.StartsWith("vendas")) Vendas.Executar(Vendas.LerOrdens(), !cmd.Contains("fazer"), x => Plugin.Log.LogInfo("[Treino] vendas: fim. " + x));
             else if (cmd.StartsWith("explorar")) Vivo.Explorar(x => Plugin.Log.LogInfo("[Treino] " + x));
+            else if (cmd.StartsWith("partida trocar")) Substituicoes.Repetir(Avisar, x => Plugin.Log.LogInfo("[Treino] " + x));
             else if (cmd.StartsWith("partida")) Substituicoes.Mostrar(Avisar, x => Plugin.Log.LogInfo("[Treino] " + x));
             else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
                     else if (cmd.StartsWith("compras")) VerCompras();        // só lê as folhas, não envia nada

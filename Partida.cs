@@ -33,7 +33,10 @@ internal static class Partida
     /// v1.35.0: o treinador tem a tática da partida aberta, ou mudanças por confirmar? Na dúvida diz que sim, para o plugin não lhe mexer por cima.
     public static bool TaticaAberta()
     {
-        try { var u = Achar<FM.Match.FMMatchUIComponent>(); return u == null || u.IsInTacticalChanges() || u.m_hasPendingTacticChanges || u.m_hasPendingTweaks; }
+        try { var u = Achar<FM.Match.FMMatchUIComponent>(); if (u == null) { Plugin.Log.LogInfo("[Treino] partida: não achei o ecrã da partida"); return true; }
+            bool ecra = u.IsInTacticalChanges(), tat = u.m_hasPendingTacticChanges, aj = u.m_hasPendingTweaks;
+            if (ecra || tat || aj) Plugin.Log.LogInfo($"[Treino] partida: tática ocupada (aberta {ecra}, por confirmar {tat}, ajustes {aj})");
+            return ecra || tat || aj; }
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] tática da partida: " + e.Message); return true; }
     }
 
