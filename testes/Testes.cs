@@ -216,6 +216,7 @@ namespace TreinoVaz
             Ver(LugaresRegra.BancoServe(true, false, true) && !LugaresRegra.BancoServe(true, false, false) && !LugaresRegra.BancoServe(false, true, true), "banco vazio só pelo caminho provado");
             Ver(string.Join(",", LugaresRegra.Destinos(new() { [0] = 1 }, new long[] { 8, 9 }, 2)) == "11,12" && string.Join(",", LugaresRegra.Destinos(new() { [0] = 1, [11] = 8, [12] = 7 }, new long[] { 8, 9 }, 2)) == "12", "banco vazio enche do primeiro lugar; com gente, entra por quem sobra");
             Ver(string.Join(",", LugaresRegra.Destinos(new() { [0] = 1, [11] = 8, [13] = 7 }, new long[] { 8, 9, 7 }, 3)) == "12", "o lugar de quem foi vendido também se enche");
+            Ver(AusenciaRegra.Inelegivel(new long?[] { null, 91 }) && !AusenciaRegra.Inelegivel(new long?[] { 32, 19, 5, 0, null }), "emprestado pelo adversário não joga; a idade nas equipas jovens não conta");
             Ver(AusenciaRegra.TesteFisico(new[] { "Est", "TF" }) && !AusenciaRegra.TesteFisico(new[] { "Est", null }), "sigla TF");
             var li = InscricaoRegra.NosLivres(new long[] { 1, 5, 6 }, Fo(5, Di(2, 2), 2, 3, 4), va);
             Ver(li.Count == 2 && li[0].Id == 1 && li[1].Id == 5, "os lugares livres são para os de maior nível");
@@ -264,8 +265,14 @@ namespace TreinoVaz
             Ver(dois.Count == 2 && faz.Count == 1 && faz[0].Sai.Id == 2 && so.Count == 1 && so[0].Sai.Id == 3, "quem está a decidir o jogo fica para o treinador");
             Ver(SubstituicaoRegra.Separar(dois, 10, 5, 3, SubstituicaoRegra.Janela.Cedo, 1, vl).Fazer.Count == 0 && SubstituicaoRegra.Separar(dois, 11, null, 3, SubstituicaoRegra.Janela.Cedo, 1, vl).Fazer.Count == 0
                 && SubstituicaoRegra.Separar(dois, 11, 5, 0, SubstituicaoRegra.Janela.Cedo, 1, vl).Fazer.Count == 0 && SubstituicaoRegra.Separar(dois, 11, 5, 0, SubstituicaoRegra.Janela.Intervalo, 1, vl).Fazer.Count == 1, "sem dados completos ou sem paragens, só avisa");
+            Ver(SubstituicaoRegra.Esperado(new Dictionary<int, long> { [4] = 2 }, faz) == null, "sem os 11 lugares não há onze esperado");
             var an = Enumerable.Range(0, 11).ToDictionary(i => i, i => (long)(100 + i)); an[4] = 2; var de = new Dictionary<int, long>(an) { [4] = 21 }; var mau = new Dictionary<int, long>(de) { [7] = 999 };
-            Ver(SubstituicaoRegra.Bate(an, de, faz) && !SubstituicaoRegra.Bate(an, an, faz) && !SubstituicaoRegra.Bate(an, mau, faz) && !SubstituicaoRegra.Bate(de, de, faz), "só confirma se os 11 lugares estiverem certos");
+            Ver(SubstituicaoRegra.Esperado(an, faz)[4] == faz[0].Entra.Id && SubstituicaoRegra.Esperado(an, faz).Count == 11 && SubstituicaoRegra.Esperado(de, faz) == null, "o onze esperado troca só quem sai");
+            // v1.35.2: o que o jogo respondeu contra o FLA em 01/02/2026
+            var qr = SubstituicaoRegra.Esperado(an, faz); Dictionary<int, long> Sem(Dictionary<int, long> x, params int[] f) => x.Where(y => !f.Contains(y.Key)).ToDictionary(y => y.Key, y => y.Value);
+            Ver(SubstituicaoRegra.Serve(qr, de, new[] { 4 }) && SubstituicaoRegra.Serve(qr, Sem(de, 4), new[] { 4 }), "confirma com o lugar trocado certo ou vazio");
+            Ver(!SubstituicaoRegra.Serve(qr, an, new[] { 4 }) && !SubstituicaoRegra.Serve(qr, mau, new[] { 4 }) && !SubstituicaoRegra.Serve(qr, Sem(de, 4, 7), new[] { 4 }) && !SubstituicaoRegra.Serve(qr, new Dictionary<int, long>(), new[] { 4 }), "não confirma se quem sai ainda lá está, se mudou outro ou se falta um lugar sem troca");
+            Ver(SubstituicaoRegra.Serve(an, Sem(an, 6, 7, 10), new[] { 6, 7, 10 }) && !SubstituicaoRegra.Serve(an, Sem(an, 6, 7, 10), new[] { 6, 7 }), "antes da segunda ronda: 8 lugares lidos com 3 trocas feitas");
             Ver(Afinador.Plausivel(5, 7) && Afinador.Plausivel(-8, 7) && !Afinador.Plausivel(23, 7) && Afinador.Plausivel(18, 30), "salto de atributos que não é treino");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 

@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.35.2 (31/12/2026)
+
+**A troca automática ficava feita e era cancelada.** Contra o FLA (01/02/2026) o plugin pôs os dois jogadores certos e cancelou logo a seguir: o jogo não diz quem está num lugar onde houve troca, e a releitura tomava isso por falha. Agora só esses lugares podem vir vazios; os outros têm de bater certo e quem sai não pode lá estar. O onze de partida vem da própria partida, para a segunda ronda também funcionar. Confirmar e cancelar passam a ser feitos pelo painel do jogo, que deixava de fechar. Também deixa de convocar quem está emprestado pelo adversário e não o pode defrontar (Allan). A confirmação automática continua por provar em jogo.
+
 ## 1.35.1 (31/12/2026)
 
 **As trocas automáticas não viam o banco.** Na primeira partida com a 1.35.0 (28/01/2026) o plugin leu 11 em campo e 0 no banco e não trocou ninguém: o jogo dá lugar -1 a todos os suplentes que ainda não entraram, e o código tomava-os por jogadores que já tinham saído. Agora o papel vem de ser suplente, ter entrado ou ter saído, e o lugar de cada suplente é lido na tática da partida. Se a tática estiver aberta, volta a tentar em vez de perder a janela; o comando 'partida trocar' repete a tentativa. O teste novo usa os números dessa partida. A execução da troca continua por provar em jogo.

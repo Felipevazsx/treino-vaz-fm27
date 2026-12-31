@@ -1,5 +1,7 @@
 using System;
 using FM.UI;
+using SI.Bindable;
+using SI.Core;
 using UnityEngine;
 
 namespace TreinoVaz;
@@ -38,6 +40,14 @@ internal static class Partida
             if (ecra || tat || aj) Plugin.Log.LogInfo($"[Treino] partida: tática ocupada (aberta {ecra}, por confirmar {tat}, ajustes {aj})");
             return ecra || tat || aj; }
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] tática da partida: " + e.Message); return true; }
+    }
+
+    /// v1.35.2: carrega em "Confirmar Alterações" ou em "Cancelar" por nós. É o ecrã que fecha o painel e avisa o motor, como na troca à mão (25/01/2026).
+    public static void FecharTatica(bool confirmar)
+    {
+        var ev = EventBase<FM.Match.MatchCloseTacticalPanelEvent>.GetPooled();
+        ev.ConfirmTacticalChanges = confirmar; ev.HasPendingTacticalChanges = confirmar;
+        GameSubsystems.Get<EventSubsystem>().SendEvent(ev);
     }
 
     public static bool EcraDaTatica() { try { return Achar<FM.Match.FMMatchUIComponent>()?.IsInTacticalChanges() != false; } catch { return true; } }

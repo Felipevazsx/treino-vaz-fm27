@@ -104,14 +104,18 @@ internal static class SubstituicaoRegra
         return (fazer, avisar);
     }
 
-    /// Depois de pedir as trocas: cada lugar tem de ter quem entra e os outros dez não podem ter mudado. Só assim se confirma.
-    public static bool Bate(IReadOnlyDictionary<int, long> antes, IReadOnlyDictionary<int, long> depois, IReadOnlyList<Troca> l)
+    /// O onze que tem de ficar depois das trocas; null se quem sai não estiver onde eu o vi.
+    public static Dictionary<int, long> Esperado(IReadOnlyDictionary<int, long> antes, IReadOnlyList<Troca> l)
     {
-        if (antes.Count != 11 || depois.Count != 11) return false;
         var quer = antes.ToDictionary(x => x.Key, x => x.Value);
-        foreach (var t in l) { if (!quer.TryGetValue(t.Sai.Lugar, out long q) || q != t.Sai.Id) return false; quer[t.Sai.Lugar] = t.Entra.Id; }
-        return quer.All(x => depois.TryGetValue(x.Key, out long d) && d == x.Value);
+        foreach (var t in l) { if (!quer.TryGetValue(t.Sai.Lugar, out long q) || q != t.Sai.Id) return null; quer[t.Sai.Lugar] = t.Entra.Id; }
+        return quer.Count == 11 ? quer : null;
     }
+
+    /// Só se confirma se os lugares lidos forem os que quero. O jogo não diz quem está num lugar onde houve troca, nem antes nem depois de a confirmar
+    /// (FLA, 01/02/2026: 9 lugares lidos com 2 trocas pedidas, 8 com 3 já feitas). Só esses podem vir vazios; se lá ainda estivesse quem sai, ele aparecia.
+    public static bool Serve(IReadOnlyDictionary<int, long> quer, IReadOnlyDictionary<int, long> lido, ICollection<int> podemFaltar)
+        => quer != null && quer.Count == 11 && lido.Keys.All(quer.ContainsKey) && quer.All(x => lido.TryGetValue(x.Key, out long d) ? d == x.Value : podemFaltar.Contains(x.Key));
 
     public static string Texto(IEnumerable<Troca> l) => string.Join("  |  ", l.Select(t => $"sai {Curto(t.Sai.Nome)} ({t.Porque}), entra {Curto(t.Entra.Nome)}"));
     static string Curto(string n) { var p = (n ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries); return p.Length <= 2 ? n ?? "?" : p[0] + " " + p[^1]; }

@@ -16,6 +16,10 @@ internal static class AusenciaRegra
     public static bool PorInscrever(IEnumerable<long?> codigos) => codigos.Contains(NaoInscrito);
     const long NaoInscrito = 19;
 
+    /// v1.35.2: inelegível para este jogo. Visto: 91 = emprestado que não pode defrontar o clube de origem numa taça (Allan contra o FLA, 01/02/2026). O 32 (idade nas equipas jovens) não conta.
+    public static bool Inelegivel(IEnumerable<long?> codigos) => codigos.Contains(EmprestadoImpedido);
+    const long EmprestadoImpedido = 91;
+
     /// v1.33.0: a sigla "TF" que o jogo mostra ao lado do nome: joga em dúvida até ao teste físico (Bidu, 14/01/2026).
     public static bool TesteFisico(IEnumerable<string> siglas) => siglas.Contains("TF");
 

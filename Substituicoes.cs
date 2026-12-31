@@ -18,7 +18,7 @@ internal static class Substituicoes
     static readonly string[] DoJogador = { "Person", "Condition", "MatchRating", "YellowCardedInMatch", "RedCardedInMatch", "MatchInjuryType", "CameOnMinute", "CameOffMinute", "IsSub", "ConditionString" };
 
     // Vistos no jogo em 25/01/2026 (EspiaoTatica), numa troca feita à mão ao intervalo.
-    const uint EvAbrir = 1365342289u, EvConfirmar = 1937405795u, EvCancelar = 846559841u, EvFechar = 1953719148u;
+    const uint EvAbrir = 1365342289u;      // abre também o painel no ecrã; quem confirma (1937405795), cancela (846559841) e fecha (1953719148) é o painel
     public static bool Sozinho = true; static bool aTrocar; static float trocarAte;
     static readonly HashSet<long> pedidos = new();      // já saíram ou vão sair na próxima paragem
 
@@ -97,7 +97,7 @@ internal static class Substituicoes
                         bool supl = Verdade(C("IsSub")), verm = Verdade(C("RedCardedInMatch")), les = (Numero(C("MatchInjuryType")) ?? 0) > 0; double nota = Dados.Decimal(C("MatchRating")) ?? 0;
                         int k = lugar.TryGetValue(id, out int kk) ? kk : -1; string nome = tabela.TryGetValue(id, out var tt) ? tt.Nome : "ficha " + id;
                         s.AppendLine(string.Join("\t", id, nome, k, cond, Texto(C("ConditionString")), nota.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Verdade(C("YellowCardedInMatch")) ? "amarelo" : "", verm ? "vermelho" : "", les ? "lesão " + Texto(C("MatchInjuryType")) : "", supl ? "suplente" : "titular", entrou, saiu));
-                        if (entrou > 0) entradas.Add(entrou);
+                        if (entrou > 0) { entradas.Add(entrou); if (pedidos.Contains(id) && avisados.Add("entrou " + id)) Plugin.Log.LogInfo($"[Treino] troca cumprida: {nome} entrou aos {entrou}'"); }
                         var papel = cond < 0 ? SubstituicaoRegra.Papel.Fora : SubstituicaoRegra.Onde(k, supl, entrou, saiu, verm);
                         if (papel == SubstituicaoRegra.Papel.Fora) continue;
                         if (papel == SubstituicaoRegra.Papel.Campo) { if (!inicial.ContainsKey(id)) inicial[id] = cond; onze.Add(new(k, id, nome, cond, nota, Verdade(C("YellowCardedInMatch")), les, entrou)); }
@@ -126,7 +126,7 @@ internal static class Substituicoes
                     {
                         // com a tática aberta avisa uma vez e volta a tentar na leitura seguinte, em vez de perder a janela
                         if (Partida.TaticaAberta()) { avisados.Remove(chave); if (!avisados.Add("ocupada " + chave)) { fim(); return; } }
-                        else { Trocar(tatica, fazer, l.Except(fazer).ToList(), pessoas, minuto, avisar); fim(); return; }
+                        else { Trocar(tatica, fazer, l.Except(fazer).ToList(), onze, pessoas, minuto, avisar); fim(); return; }
                     }
                     avisar($"TREINO VAZ, {minuto}': {(l.Count == 1 ? "sugiro 1 troca" : $"sugiro {l.Count} trocas")} (restam {restam})", string.Join("\n", l.Select(x => SubstituicaoRegra.Texto(new[] { x }))), 25f);
                 }
@@ -137,7 +137,7 @@ internal static class Substituicoes
     }
 
     /// Faz o mesmo que o treinador no ecrã: abre a tática da partida, escolhe quem entra, relê os 11 lugares e só confirma se estiverem certos. Senão cancela tudo.
-    static void Trocar(TypedValue tatica, List<SubstituicaoRegra.Troca> l, List<SubstituicaoRegra.Troca> soAvisar, Dictionary<long, TypedValue> pessoas, int minuto, Action<string, string, float> avisar)
+    static void Trocar(TypedValue tatica, List<SubstituicaoRegra.Troca> l, List<SubstituicaoRegra.Troca> soAvisar, List<SubstituicaoRegra.Titular> onze, Dictionary<long, TypedValue> pessoas, int minuto, Action<string, string, float> avisar)
     {
         aTrocar = true; trocarAte = Time.unscaledTime + 30f; bool aberta = false;
         string Linhas_(IEnumerable<SubstituicaoRegra.Troca> x) => string.Join("\n", x.Select(t => SubstituicaoRegra.Texto(new[] { t })));
@@ -145,44 +145,51 @@ internal static class Substituicoes
         void Desistir(string porque)
         {
             Plugin.Log.LogWarning($"[Treino] troca {minuto}': cancelei, {porque}");
-            if (aberta) { aberta = false; try { Escalacao.Enviar(tatica, EvCancelar, TypedValue.Create(true)); Escalacao.Enviar(tatica, EvFechar, null); } catch (Exception ex) { Plugin.Log.LogError("[Treino] troca, cancelar: " + ex); } }
+            if (aberta) { aberta = false; try { Partida.FecharTatica(false); } catch (Exception ex) { Plugin.Log.LogError("[Treino] troca, cancelar: " + ex); } }
             aTrocar = false; avisar($"TREINO VAZ, {minuto}': não consegui trocar, faz tu", Linhas_(l.Concat(soAvisar)), 25f);
         }
         static Dictionary<int, long> Onze(List<(int Indice, long Id, long Posicao, TypedValue Pessoa)> s) => s.Where(x => x.Indice < 11).ToDictionary(x => x.Indice, x => x.Id);
+        var antes = onze.GroupBy(x => x.Lugar).ToDictionary(x => x.Key, x => x.First().Id);
+        var quer = SubstituicaoRegra.Esperado(antes, l); var jaTrocados = onze.Where(x => x.Entrou > 0).Select(x => x.Lugar).ToHashSet();
         Passo(() =>
         {
             Escalacao.Enviar(tatica, EvAbrir, null); aberta = true;
             Depois(0.4f, () => Passo(() => Tatica.SelecaoDe(tatica, 11, (_, s) => Passo(() =>
             {
-                var antes = Onze(s);
-                if (antes.Count != 11 || l.Any(t => !antes.TryGetValue(t.Sai.Lugar, out long q) || q != t.Sai.Id)) { Desistir($"li {antes.Count} lugares ou o onze não é o que eu vi"); return; }
+                var lido = Onze(s);
+                // quem está em campo vem da partida; a tática tem de dizer o mesmo, menos nos lugares onde já houve troca
+                if (quer == null || !SubstituicaoRegra.Serve(antes, lido, jaTrocados)) { Desistir($"a tática não bate com a partida: li {lido.Count} lugares, {jaTrocados.Count} já trocados"); return; }
                 // o jogo só diz o lugar de quem está em campo (-1 a todo o banco): o lugar de cada suplente vem da própria tática
-                Tatica.Banco(tatica, antes, 23, todos => Passo(() =>
+                Tatica.Banco(tatica, lido, 23, todos => Passo(() =>
                 {
                     if (todos == null || l.Any(t => !todos.Any(x => x.Key > 10 && x.Value == t.Entra.Id))) { Desistir("não encontrei no banco da tática quem ia entrar"); return; }
-                    Pedir(0, antes, l.ToDictionary(t => t.Entra.Id, t => todos.First(x => x.Key > 10 && x.Value == t.Entra.Id).Key));
+                    Pedir(0, l.ToDictionary(t => t.Entra.Id, t => todos.First(x => x.Key > 10 && x.Value == t.Entra.Id).Key));
                 }));
             }))));
         });
-        void Pedir(int i, Dictionary<int, long> antes, Dictionary<long, int> lugar) => Passo(() =>
+        void Pedir(int i, Dictionary<long, int> lugar) => Passo(() =>
         {
-            if (i == l.Count) { Depois(0.3f, () => Conferir(0, antes)); return; }
+            if (i == l.Count) { Depois(0.3f, () => Conferir(0)); return; }
             var t = l[i]; Escalacao.Por(tatica, t.Sai.Lugar, pessoas[t.Entra.Id], t.Entra.Id, lugar[t.Entra.Id]);
-            Depois(0.2f, () => Pedir(i + 1, antes, lugar));
+            Depois(0.2f, () => Pedir(i + 1, lugar));
         });
-        void Conferir(int vez, Dictionary<int, long> antes) => Passo(() => Tatica.SelecaoDe(tatica, 11, (_, s) => Passo(() =>
+        void Conferir(int vez) => Passo(() => Tatica.SelecaoDe(tatica, 11, (_, s) => Passo(() =>
         {
             var agora = Onze(s);
-            if (!SubstituicaoRegra.Bate(antes, agora, l))
-            {
-                if (vez < 3) { Depois(0.3f, () => Conferir(vez + 1, antes)); return; }
-                Desistir("os lugares não ficaram como pedi: " + string.Join(", ", agora.Select(x => $"{x.Key}={x.Value}"))); return;
-            }
-            if (Partida.EcraDaTatica()) { Desistir("abriste a tática a meio"); return; }
-            Escalacao.Enviar(tatica, EvConfirmar, TypedValue.Create(true)); aberta = false; Escalacao.Enviar(tatica, EvFechar, null);
-            foreach (var t in l) { pedidos.Add(t.Sai.Id); pedidos.Add(t.Entra.Id); }
-            aTrocar = false; Plugin.Log.LogInfo($"[Treino] troca {minuto}': confirmada, {SubstituicaoRegra.Texto(l)}");
-            avisar($"TREINO VAZ, {minuto}': {(l.Count == 1 ? "fiz 1 troca" : $"fiz {l.Count} trocas")}" + (soAvisar.Count > 0 ? ", a última linha é contigo" : ""), Linhas_(l.Concat(soAvisar)), 20f);
+            if (SubstituicaoRegra.Serve(quer, agora, jaTrocados.Concat(l.Select(x => x.Sai.Lugar)).ToHashSet())) { Confirmar($"{agora.Count} lugares lidos", vez); return; }
+            if (vez < 10 && Time.unscaledTime < trocarAte - 20f) { Depois(0.4f, () => Conferir(vez + 1)); return; }
+            Desistir("os lugares não ficaram como pedi: " + string.Join(", ", agora.Select(x => $"{x.Key}={x.Value}")));
         })));
+        void Confirmar(string como, int vez)
+        {
+            Partida.FecharTatica(true); aberta = false;      // a partir daqui nunca se cancela
+            foreach (var t in l) { pedidos.Add(t.Sai.Id); pedidos.Add(t.Entra.Id); }
+            Depois(1.5f, () => Passo(() =>
+            {
+                bool presa = Partida.EcraDaTatica(); aTrocar = false;
+                Plugin.Log.LogInfo($"[Treino] troca {minuto}': confirmada ({como}, leitura {vez + 1}, painel {(presa ? "ainda aberto" : "fechado")}), {SubstituicaoRegra.Texto(l)}");
+                avisar($"TREINO VAZ, {minuto}': " + (presa ? "troca feita, carrega em Confirmar Alterações" : l.Count == 1 ? "fiz 1 troca" : $"fiz {l.Count} trocas") + (soAvisar.Count > 0 ? ", a última linha é contigo" : ""), Linhas_(l.Concat(soAvisar)), 20f);
+            }));
+        }
     }
 }

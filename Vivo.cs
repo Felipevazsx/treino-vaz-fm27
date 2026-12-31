@@ -127,7 +127,8 @@ internal static class Vivo
                                 string fora = AusenciaRegra.NaSelecao(ent, Linhas(C(Sinais)).Select(x => (Numero(Campo(x, AusenciaRegra.Codigo)), Texto(Campo(x, AusenciaRegra.Aviso)))));
                                 linhas.Add(string.Join("\t", parte[k].Id, Num(C("Condition")), Num(C("Sharpness")), Simnao(C("IsInjured")), s1 == "1" || s2 == "1" ? "1" : s1 == "?" ? s2 : s1, fora,
                                     AusenciaRegra.PorInscrever(Linhas(C(Sinais)).Select(x => Numero(Campo(x, AusenciaRegra.Codigo)))) ? "1" : "0", Num(C(Risco)),
-                                    AusenciaRegra.TesteFisico(Linhas(C(Sinais)).Select(x => Texto(Campo(x, AusenciaRegra.Sigla)))) ? "1" : "0"));
+                                    AusenciaRegra.TesteFisico(Linhas(C(Sinais)).Select(x => Texto(Campo(x, AusenciaRegra.Sigla)))) ? "1" : "0",
+                                    AusenciaRegra.Inelegivel(Linhas(C(Sinais)).Select(x => Numero(Campo(x, AusenciaRegra.Codigo)))) ? "1" : "0"));
                             }
                             Um(i + 40);
                         });

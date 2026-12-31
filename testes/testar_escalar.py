@@ -28,6 +28,9 @@ d = D(30); d['vivo'] = {1: (95, 95, 0, None, datetime.date.max)}; assert E.fora(
 # não inscrito: o jogo aceita-o na tática mas não o põe a jogar
 d = D(2); d['vivo'] = {1: (99, 100, 0, None, None, True)}; assert 'NÃO INSCRITO' in E.fora(J(99), d)
 d['vivo'] = {1: (99, 100, 0, None, None, False)}; assert E.fora(J(99), d) is None
+# v1.35.2: emprestado pelo adversário (Allan contra o FLA) não joga nem vai para o banco
+d['vivo'] = {1: (99, 100, 0, None, None, False, 165, False, True)}; assert 'inelegível' in E.fora(J(99), d)
+d['vivo'] = {1: (99, 100, 0, None, None, False, 165, False, False)}; assert E.fora(J(99), d) is None
 import tempfile
 with tempfile.TemporaryDirectory() as t:
     f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t24/01/2028\n2\t90\t90\t0\t?\t0\n3\t90\t90\t0\t?\t1\n4\t90\t90\t0\t?\n', encoding='utf-8')
@@ -39,5 +42,6 @@ assert desc(275, False)[0] == desc(165, False)[0] and 'risco de lesão alto' in 
 assert desc(84, True)[0]-desc(84, False)[0] == E.DESC_TESTE and desc(None, False) == desc(84, False)
 with tempfile.TemporaryDirectory() as t:
     f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t0\t0\t275\t1\n2\t96\t99\t0\t?\t0\t0\t?\t0\n', encoding='utf-8')
-    v = E.ler_vivo(f)[1]; assert v[1][6:] == (275, True) and v[2][6:] == (None, False)
+    v = E.ler_vivo(f)[1]; assert v[1][6:] == (275, True, False) and v[2][6:] == (None, False, False)
+    f.write_text('01/02/2026\n1\t99\t53\t0\t?\t0\t0\t165\t0\t1\n', encoding='utf-8'); assert E.ler_vivo(f)[1][1][8] is True
 print('escalar.py: tudo certo')
