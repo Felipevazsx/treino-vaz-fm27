@@ -177,12 +177,16 @@ internal static class Afinador
             if (ant != null && dia.Key - ant[0].Dia >= 4)
             {
                 var d = ant.GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.Last());
-                var pares = agora.Where(a => d.ContainsKey(a.Id)).Select(a => (d[a.Id].Foco, (a.Soma - d[a.Id].Soma) * 30.0 / (dia.Key - ant[0].Dia))).ToList();
+                var pares = agora.Where(a => d.ContainsKey(a.Id) && Plausivel(a.Soma - d[a.Id].Soma, dia.Key - ant[0].Dia)).Select(a => (d[a.Id].Foco, (a.Soma - d[a.Id].Soma) * 30.0 / (dia.Key - ant[0].Dia))).ToList();
                 AprenderFocos(pares, Media(pares.Select(p => p.Item2)));
             }
             ant = agora;
         }
     }
+
+    /// v1.34.0: ninguém ganha 20 pontos de atributos numa semana. Um salto desses é o jogo a mostrar os números doutra maneira (relatório melhor, volta de lesão) e
+    /// sozinho dava a média do plantel inteiro (Gustavo Henrique, +23 em 7 dias, 20/01/2026).
+    public static bool Plausivel(int diferenca, int dias) => Math.Abs(diferenca) <= 10 + dias / 3;
 
     /// Fecha o ciclo: aprende com o anterior, ajusta, grava a fotografia de agora. Devolve linhas para o relatório.
     public static List<string> Fechar(List<Foto> agora, Config cfg)
@@ -198,7 +202,9 @@ internal static class Afinador
                 rel.Add("  primeiro ciclo (ou intervalo curto): só guardei a fotografia; a partir do próximo comparo e afino.");
             else
             {
-                var pares = agora.Where(a => ant.ContainsKey(a.Id)).Select(a => (A: a, P: ant[a.Id], Ganho: (a.Soma - ant[a.Id].Soma) * 30.0 / dias, DNota: a.Nota - ant[a.Id].Nota)).ToList();
+                var saltos = agora.Where(a => ant.ContainsKey(a.Id) && !Plausivel(a.Soma - ant[a.Id].Soma, dias)).ToList();
+                if (saltos.Count > 0) rel.Add("  fora da conta (os atributos saltaram de uma vez, é leitura e não treino): " + string.Join(", ", saltos.Select(a => $"{a.Nome} {a.Soma - ant[a.Id].Soma:+0;-0}")));
+                var pares = agora.Where(a => ant.ContainsKey(a.Id) && Plausivel(a.Soma - ant[a.Id].Soma, dias)).Select(a => (A: a, P: ant[a.Id], Ganho: (a.Soma - ant[a.Id].Soma) * 30.0 / dias, DNota: a.Nota - ant[a.Id].Nota)).ToList();
                 double ganhoGeral = Media(pares.Select(p => p.Ganho));
                 rel.Add($"  {pares.Count} jogadores comparados em {dias} dias de jogo: ganho médio {ganhoGeral:+0.0;-0.0} pontos de atributo/mês.");
                 foreach (var t in pares.OrderByDescending(p => p.Ganho).Take(3)) rel.Add($"    sobe mais: {t.A.Nome} {t.Ganho:+0.0;-0.0}/mês (foco {t.P.Foco}, {t.P.Intens})");

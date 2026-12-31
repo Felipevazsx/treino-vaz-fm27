@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.33.1")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.34.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -48,6 +48,8 @@ public class Plugin : BasePlugin
         AnteciparOnze = Config.Bind("Escalacao", "AnteciparOnze", true, "v1.14.0: calcula o onze em segundo plano sempre que o jogo grava, para o botão ser quase imediato.").Value;
         ResponderPropostas = Config.Bind("Propostas", "Responder", true, "v1.22.0: responde sozinho a todas as propostas por jogadores teus, com os mínimos calculados pelo diretor (propostas-minimos.txt).").Value;
         EscalarSozinho = Config.Bind("Escalacao", "EscalarSozinho", true, "v1.17.0: no dia da partida (dados ao vivo) e quando o jogo grava, põe sozinho o onze, o banco e as instruções ao adversário (uma vez por dia de jogo; nunca durante uma partida).").Value;
+        Substituicoes.Ligado = Config.Bind("Partida", "AvisarSubstituicoes", true, "v1.34.0: durante a partida avisa quem tirar e quem pôr (intervalo, 55, 68 e 80 minutos, e logo que alguém se lesione). Só avisa, não troca ninguém.").Value;
+        Substituicoes.Limite = Config.Bind("Partida", "CondicaoNoFim", 70, "v1.34.0: condição prevista para o fim do jogo (%) abaixo da qual o jogador entra na lista para sair.").Value;
         DiasDiretor = Config.Bind("Diretor", "IntervaloDias", 7, "v1.16.0: dias de jogo entre relatórios do diretor (corre em segundo plano quando gravas; 0 = desligado).").Value;
         Diretor.Script = Config.Bind("Diretor", "Script", Diretor.Script, "v1.16.0: script que lê o save e escreve o relatório do diretor e da equipa técnica.").Value;
         Escalacao.Script = Config.Bind("Escalacao", "Script", Escalacao.Script, "v1.12.0: script que lê o último save e sugere o onze e o banco.").Value;
@@ -129,6 +131,7 @@ public class Painel : MonoBehaviour
                     else if (cmd.StartsWith("propostas")) Propostas.Tratar(true, x => Plugin.Log.LogInfo("[Treino] propostas, só ver: " + x));
             else if (cmd.StartsWith("vendas")) Vendas.Executar(Vendas.LerOrdens(), !cmd.Contains("fazer"), x => Plugin.Log.LogInfo("[Treino] vendas: fim. " + x));
             else if (cmd.StartsWith("explorar")) Vivo.Explorar(x => Plugin.Log.LogInfo("[Treino] " + x));
+            else if (cmd.StartsWith("partida")) Substituicoes.Mostrar(Avisar, x => Plugin.Log.LogInfo("[Treino] " + x));
             else if (cmd.StartsWith("sonda")) Vivo.Sonda(x => Plugin.Log.LogInfo("[Treino] " + x));
                     else if (cmd.StartsWith("compras")) VerCompras();        // só lê as folhas, não envia nada
                     else if (cmd.StartsWith("inscri")) Semana.LerHoje(d => { if (d.HasValue) Inscricao.Ver(d.Value, true, (s, leu) => Plugin.Log.LogInfo("[Treino] inscrições: " + (leu ? s : "o jogo não respondeu"))); });
@@ -164,11 +167,12 @@ public class Painel : MonoBehaviour
         catch (Exception e) { if (!erroEntrada) { erroEntrada = true; Plugin.Log.LogError("[Treino] teclado/rato: " + e); } }
         try { Entrada.Escudo(aberto ? rectPainel : PrendeContinuar ? new Rect(Screen.width * .8f, 0, Screen.width * .2f, Screen.height * .06f) : RectLancador.Contains(Entrada.Rato) ? RectLancador : new Rect(0, 0, 0, 0)); }
         catch (Exception e) { if (!erroEscudo) { erroEscudo = true; Plugin.Log.LogError("[Treino] escudo: " + e); } }
+        try { Substituicoes.Ver(Partida.EmJogo, Avisar); } catch (Exception e) { if (!erroPartida) { erroPartida = true; Plugin.Log.LogWarning("[Treino] partida: " + e); } }
         try { VerPropostas(); } catch (Exception e) { proximaProposta = Time.unscaledTime + 120f; Plugin.Log.LogWarning("[Treino] propostas: " + e.Message); }
         try { Automatico(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] automático: " + e.Message); }
     }
 
-    bool erroEntrada, erroEscudo;
+    bool erroEntrada, erroEscudo, erroPartida;
     int parado, semEstado; float presoDesde;
     /// v1.33.0: enquanto o ciclo corre, o botão Continuar não recebe cliques: avançar o dia a meio deixava conversas e treinos por fazer. No máximo 3 minutos.
     bool PrendeContinuar
@@ -212,10 +216,10 @@ public class Painel : MonoBehaviour
         else if (t < avisoAte && !aberto) { titulo = tituloAviso; linha2 = textoAviso; barra = -1; }
         else return;
 
-        float w = Math.Min(760, Screen.width - 40), h = barra >= 0 ? 92 : 70, x = (Screen.width - w) / 2, y = 12;
+        float w = Math.Min(760, Screen.width - 40), linhasTexto = barra >= 0 ? 1 : Math.Clamp(1 + (linha2 ?? "").Count(c => c == '\n'), 1, 5), h = barra >= 0 ? 92 : 46 + 24 * linhasTexto, x = (Screen.width - w) / 2, y = 12;
         GUI.Box(new Rect(x, y, w, h), ""); GUI.Box(new Rect(x, y, w, h), ""); GUI.Box(new Rect(x, y, w, h), "");
         GUI.Label(new Rect(x + 14, y + 8, w - 28, 24), titulo);
-        GUI.Label(new Rect(x + 14, y + 32, w - 28, 24), linha2);
+        GUI.Label(new Rect(x + 14, y + 32, w - 28, 24 * linhasTexto), linha2);
         if (barra >= 0)
         {
             int n = 50, cheios = (int)Math.Round(barra / 100f * n);

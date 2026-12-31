@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.34.0 (31/12/2026)
+
+**Aviso de substituições durante a partida.** O plugin lê a partida aberta (relógio, resultado, condição, nota, cartões e lesões) e avisa quem tirar e quem pôr ao intervalo, aos 55, 68 e 80 minutos, e logo que alguém se lesione. Só avisa: não troca ninguém. A escolha de quem entra usa o nível de cada jogador em cada lugar da tática, escrito pelo escalar.py em substituicoes.txt. Guarda uma troca para uma lesão até aos 80 minutos e não gasta paragem ao intervalo. Falta provar o aviso numa partida. Corrige também a aprendizagem do treino: um salto de atributos de uma semana para a outra já não conta como evolução, e numa carreira nova a linha de base já não fecha em dois ciclos.
+
 ## 1.33.1 (31/12/2026)
 
 **Cortes do risco de lesão acertados com o ecrã do jogo.** A 1.33.0 tratava 275 como risco muito alto. Comparado com o ecrã Análise de Risco, o plantel todo no mesmo dia (18/01/2026): 83 a 87 é fraco, 165 a 194 é elevado e 275 é alto. Quase todos os titulares ficam em 275 no dia a seguir a um jogo, por isso iam todos para Meia Intensidade. Agora risco alto só tira a Dupla e Meia fica para muito alto (corte estimado em 330, ainda não visto no ecrã). No onze, risco alto só avisa.

@@ -219,6 +219,30 @@ namespace TreinoVaz
             Ver(AusenciaRegra.TesteFisico(new[] { "Est", "TF" }) && !AusenciaRegra.TesteFisico(new[] { "Est", null }), "sigla TF");
             var li = InscricaoRegra.NosLivres(new long[] { 1, 5, 6 }, Fo(5, Di(2, 2), 2, 3, 4), va);
             Ver(li.Count == 2 && li[0].Id == 1 && li[1].Id == 5, "os lugares livres são para os de maior nível");
+            // v1.34.0: substituições durante a partida
+            Ver(SubstituicaoRegra.Minuto("38:22") == 38 && SubstituicaoRegra.Minuto("90:00 +2:10") == 90 && SubstituicaoRegra.Minuto(null) == -1 && SubstituicaoRegra.Minuto("?") == -1, "minuto do relógio");
+            Ver(SubstituicaoRegra.Qual("HalfTime", 45) == SubstituicaoRegra.Janela.Intervalo && SubstituicaoRegra.Qual("FirstHalf", 60) == SubstituicaoRegra.Janela.Nenhuma && SubstituicaoRegra.Qual("SecondHalf", 54) == SubstituicaoRegra.Janela.Nenhuma
+                && SubstituicaoRegra.Qual("SecondHalf", 55) == SubstituicaoRegra.Janela.Cedo && SubstituicaoRegra.Qual("SecondHalf", 70) == SubstituicaoRegra.Janela.Tarde && SubstituicaoRegra.Qual("SecondHalf", 85) == SubstituicaoRegra.Janela.Fim, "janelas de troca");
+            Ver(SubstituicaoRegra.Quantas(SubstituicaoRegra.Janela.Cedo, 1) == 0 && SubstituicaoRegra.Quantas(SubstituicaoRegra.Janela.Fim, 1) == 1 && SubstituicaoRegra.Quantas(SubstituicaoRegra.Janela.Intervalo, 5) == 2, "guarda uma troca para uma lsaão até aos 80");
+            Ver(Math.Abs(SubstituicaoRegra.NoFim(96, 80, 0, 45) - 64) < .01 && SubstituicaoRegra.NoFim(96, 95, 60, 65) == 95 && SubstituicaoRegra.NoFim(90, 70, 0, 92) == 70, "condição prevista no fim");
+            var niv = new Dictionary<(long, int), double> { [(1, 0)] = 130, [(2, 4)] = 127, [(3, 6)] = 125, [(4, 9)] = 135, [(20, 0)] = 95, [(20, 4)] = 10, [(21, 4)] = 113, [(21, 6)] = 90, [(21, 9)] = 60, [(22, 6)] = 120, [(22, 4)] = 80, [(22, 9)] = 100 };
+            Func<long, int, double?> vl = (id, k) => niv.TryGetValue((id, k), out var x) ? x : null; Func<long, int?> ini = id => 96;
+            var bc = new List<SubstituicaoRegra.Suplente> { new(20, "Reserva GR", 100), new(21, "Pedro Milans", 98), new(22, "Charles", 95) };
+            SubstituicaoRegra.Titular Ti(int k, long id, int c, double n = 7, bool am = false, bool le = false, int en = 0) => new(k, id, "Jogador " + id, c, n, am, le, en);
+            var cansados = new[] { Ti(0, 1, 60), Ti(4, 2, 72), Ti(6, 3, 74), Ti(9, 4, 90) };
+            var trc = SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Intervalo, 45, 2, 5, cansados, bc, vl, ini, 60);
+            Ver(trc.Count == 2 && trc[0].Sai.Id == 2 && trc[0].Entra.Id == 21 && trc[1].Sai.Id == 3 && trc[1].Entra.Id == 22, "sai o mais cansado, entra quem serve naquele lugar, e o guarda-redes fica");
+            Ver(SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Nenhuma, 30, 0, 5, cansados, bc, vl, ini, 60).Count == 0 && SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Cedo, 58, 0, 0, cansados, bc, vl, ini, 60).Count == 0, "fora da janela ou sem trocas, nada");
+            Ver(SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Cedo, 58, 0, 5, new[] { Ti(4, 2, 92), Ti(6, 3, 91) }, bc, vl, ini, 60).Count == 0, "equipa fresca e a render: não inventa trocas");
+            var lsa = SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Nenhuma, 12, 0, 5, new[] { Ti(0, 1, 95, le: true), Ti(6, 3, 74) }, bc, vl, ini, 60);
+            Ver(lsa.Count == 1 && lsa[0].Sai.Id == 1 && lsa[0].Entra.Id == 20, "lsaão avisa em qualquer minuto, até do guarda-redes");
+            Ver(SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Cedo, 60, 0, 3, new[] { Ti(6, 3, 60, en: 46) }, bc, vl, ini, 60).Count == 0, "quem entrou agora não volta a sair");
+            Ver(SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Cedo, 60, 0, 5, new[] { Ti(9, 4, 78) }, bc, vl, ini, 60).Count == 0, "não troca o melhor por alguém muito pior");
+            var fraco = SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Cedo, 60, -1, 5, new[] { Ti(6, 3, 90, 6.0, true) }, bc, vl, ini, 60);
+            Ver(fraco.Count == 1 && fraco[0].Porque.Contains("amarelo") && fraco[0].Porque.Contains("nota 6.0") && SubstituicaoRegra.Texto(fraco).Contains("entra Charles"), "nota baixa com amarelo também sai: " + (fraco.Count > 0 ? SubstituicaoRegra.Texto(fraco) : "nada"));
+            Ver(SubstituicaoRegra.Feitas(new[] { 46, 46, 0, 64, 64, 78 }) == (5, 2), "o intervalo não gasta paragem");
+            Ver(SubstituicaoRegra.Ler("7\tNome\t" + string.Join("\t", Enumerable.Repeat("1.5", 11)), out long sid, out _, out var sn) && sid == 7 && sn[10] == 1.5 && !SubstituicaoRegra.Ler("7\tNome\t1", out _, out _, out _) && !SubstituicaoRegra.Ler(null, out _, out _, out _), "tabela de níveis por lugar");
+            Ver(Afinador.Plausivel(5, 7) && Afinador.Plausivel(-8, 7) && !Afinador.Plausivel(23, 7) && Afinador.Plausivel(18, 30), "salto de atributos que não é treino");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 
             Directory.Delete(Plugin.Pasta, true);

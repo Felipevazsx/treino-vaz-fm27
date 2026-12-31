@@ -135,6 +135,7 @@ internal static class Experimentador
         rel.Add($"  eficácia táctica (média dos 4 cartões, equipa principal): {Ef(ef)}" + (Semana.EficaciaDetalhe != "" ? $" — {Semana.EficaciaDetalhe}" : ""));
         if (double.IsNaN(ganho)) { rel.Add("  sem medida neste ciclo."); return rel; }
         pontos.Add((dia, ganho, cond, ef));
+        if (fase == "base" && desdeDia <= 0) desdeDia = pontos.Min(p => p.Dia) - 1;      // v1.34.0: carreira nova: contava "739635 dias" e fechava a linha de base em 2 ciclos
         var depois = pontos.Where(p => p.Dia > desdeDia).ToList();
         var p0 = Params[indice % Params.Length];
 

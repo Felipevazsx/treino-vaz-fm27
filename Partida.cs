@@ -27,6 +27,9 @@ internal static class Partida
         catch (Exception e) { return "não consegui ler o estado do jogo: " + e.Message; }
     }
 
+    /// v1.34.0: há uma partida aberta (só para leituras; na dúvida, não).
+    public static bool EmJogo() { try { return Achar<IdleTimeoutModule>()?.m_isInMatch == true; } catch { return false; } }
+
     static T Achar<T>() where T : UnityEngine.Object
     {
         foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppInterop.Runtime.Il2CppType.Of<T>(), FindObjectsSortMode.None)) if (o.TryCast<T>() is T t) return t;
