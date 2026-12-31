@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.34.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -49,6 +49,7 @@ public class Plugin : BasePlugin
         ResponderPropostas = Config.Bind("Propostas", "Responder", true, "v1.22.0: responde sozinho a todas as propostas por jogadores teus, com os mínimos calculados pelo diretor (propostas-minimos.txt).").Value;
         EscalarSozinho = Config.Bind("Escalacao", "EscalarSozinho", true, "v1.17.0: no dia da partida (dados ao vivo) e quando o jogo grava, põe sozinho o onze, o banco e as instruções ao adversário (uma vez por dia de jogo; nunca durante uma partida).").Value;
         Substituicoes.Ligado = Config.Bind("Partida", "AvisarSubstituicoes", true, "v1.34.0: durante a partida avisa quem tirar e quem pôr (intervalo, 55, 68 e 80 minutos, e logo que alguém se lesione). Só avisa, não troca ninguém.").Value;
+        Substituicoes.Sozinho = Config.Bind("Partida", "TrocarSozinho", true, "v1.35.0: faz sozinho as substituições que são claras e avisa. Com false volta a só avisar.").Value;
         Substituicoes.Limite = Config.Bind("Partida", "CondicaoNoFim", 70, "v1.34.0: condição prevista para o fim do jogo (%) abaixo da qual o jogador entra na lista para sair.").Value;
         DiasDiretor = Config.Bind("Diretor", "IntervaloDias", 7, "v1.16.0: dias de jogo entre relatórios do diretor (corre em segundo plano quando gravas; 0 = desligado).").Value;
         Diretor.Script = Config.Bind("Diretor", "Script", Diretor.Script, "v1.16.0: script que lê o save e escreve o relatório do diretor e da equipa técnica.").Value;
@@ -179,7 +180,8 @@ public class Painel : MonoBehaviour
     {
         get
         {
-            if (!emCiclo && !ocupado) { presoDesde = 0; return false; }
+            // v1.35.0: também enquanto calcula o onze do dia: quem avançava depressa entrava na partida com a equipa antiga (25/01/2026)
+            if (!emCiclo && !ocupado && !(onzeAPor && Escalacao.ACalcular && !Partida.EmJogo())) { presoDesde = 0; return false; }
             if (presoDesde == 0) presoDesde = Time.unscaledTime;
             return Time.unscaledTime - presoDesde < 180f;
         }

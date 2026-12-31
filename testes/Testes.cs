@@ -242,6 +242,14 @@ namespace TreinoVaz
             Ver(fraco.Count == 1 && fraco[0].Porque.Contains("amarelo") && fraco[0].Porque.Contains("nota 6.0") && SubstituicaoRegra.Texto(fraco).Contains("entra Charles"), "nota baixa com amarelo também sai: " + (fraco.Count > 0 ? SubstituicaoRegra.Texto(fraco) : "nada"));
             Ver(SubstituicaoRegra.Feitas(new[] { 46, 46, 0, 64, 64, 78 }) == (5, 2), "o intervalo não gasta paragem");
             Ver(SubstituicaoRegra.Ler("7\tNome\t" + string.Join("\t", Enumerable.Repeat("1.5", 11)), out long sid, out _, out var sn) && sid == 7 && sn[10] == 1.5 && !SubstituicaoRegra.Ler("7\tNome\t1", out _, out _, out _) && !SubstituicaoRegra.Ler(null, out _, out _, out _), "tabela de níveis por lugar");
+            // v1.35.0: trocas feitas pelo plugin
+            var dois = SubstituicaoRegra.Sugerir(SubstituicaoRegra.Janela.Cedo, 58, 1, 5, new[] { Ti(4, 2, 72), Ti(6, 3, 74, 7.9) }, bc, vl, ini, 75);
+            var (faz, so) = SubstituicaoRegra.Separar(dois, 11, 5, 3, SubstituicaoRegra.Janela.Cedo, 1, vl);
+            Ver(dois.Count == 2 && faz.Count == 1 && faz[0].Sai.Id == 2 && so.Count == 1 && so[0].Sai.Id == 3, "quem está a decidir o jogo fica para o treinador");
+            Ver(SubstituicaoRegra.Separar(dois, 10, 5, 3, SubstituicaoRegra.Janela.Cedo, 1, vl).Fazer.Count == 0 && SubstituicaoRegra.Separar(dois, 11, null, 3, SubstituicaoRegra.Janela.Cedo, 1, vl).Fazer.Count == 0
+                && SubstituicaoRegra.Separar(dois, 11, 5, 0, SubstituicaoRegra.Janela.Cedo, 1, vl).Fazer.Count == 0 && SubstituicaoRegra.Separar(dois, 11, 5, 0, SubstituicaoRegra.Janela.Intervalo, 1, vl).Fazer.Count == 1, "sem dados completos ou sem paragens, só avisa");
+            var an = Enumerable.Range(0, 11).ToDictionary(i => i, i => (long)(100 + i)); an[4] = 2; var de = new Dictionary<int, long>(an) { [4] = 21 }; var mau = new Dictionary<int, long>(de) { [7] = 999 };
+            Ver(SubstituicaoRegra.Bate(an, de, faz) && !SubstituicaoRegra.Bate(an, an, faz) && !SubstituicaoRegra.Bate(an, mau, faz) && !SubstituicaoRegra.Bate(de, de, faz), "só confirma se os 11 lugares estiverem certos");
             Ver(Afinador.Plausivel(5, 7) && Afinador.Plausivel(-8, 7) && !Afinador.Plausivel(23, 7) && Afinador.Plausivel(18, 30), "salto de atributos que não é treino");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 

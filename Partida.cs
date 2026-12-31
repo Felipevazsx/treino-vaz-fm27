@@ -30,6 +30,15 @@ internal static class Partida
     /// v1.34.0: há uma partida aberta (só para leituras; na dúvida, não).
     public static bool EmJogo() { try { return Achar<IdleTimeoutModule>()?.m_isInMatch == true; } catch { return false; } }
 
+    /// v1.35.0: o treinador tem a tática da partida aberta, ou mudanças por confirmar? Na dúvida diz que sim, para o plugin não lhe mexer por cima.
+    public static bool TaticaAberta()
+    {
+        try { var u = Achar<FM.Match.FMMatchUIComponent>(); return u == null || u.IsInTacticalChanges() || u.m_hasPendingTacticChanges || u.m_hasPendingTweaks; }
+        catch (Exception e) { Plugin.Log.LogWarning("[Treino] tática da partida: " + e.Message); return true; }
+    }
+
+    public static bool EcraDaTatica() { try { return Achar<FM.Match.FMMatchUIComponent>()?.IsInTacticalChanges() != false; } catch { return true; } }
+
     static T Achar<T>() where T : UnityEngine.Object
     {
         foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppInterop.Runtime.Il2CppType.Of<T>(), FindObjectsSortMode.None)) if (o.TryCast<T>() is T t) return t;

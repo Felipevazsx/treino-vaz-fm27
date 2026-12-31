@@ -121,7 +121,10 @@ internal static class Tatica
 
     /// Quem está em cada lugar da convocatória (0 a 10 = onze, 11 em diante = banco). Leve: não lê funções. Lugares vazios não vêm.
     public static void Selecao(Equipe eq, int quantos, Action<TypedValue, List<(int Indice, long Id, long Posicao, TypedValue Pessoa)>> pronto)
-        => Referencia(eq, tatica =>
+        => Referencia(eq, tatica => SelecaoDe(tatica, quantos, pronto));
+
+    /// v1.35.0: a mesma leitura a partir de uma tática já conhecida (a da partida aberta não é a da equipa).
+    public static void SelecaoDe(TypedValue tatica, int quantos, Action<TypedValue, List<(int Indice, long Id, long Posicao, TypedValue Pessoa)>> pronto)
         {
             var lista = new List<(int, long, long, TypedValue)>();
             if (tatica == null) { Vazios = 0; pronto(null, lista); return; }
@@ -146,7 +149,7 @@ internal static class Tatica
                 Vazios = vazios;
                 pronto(tatica, lista);
             }, 2f);
-        });
+        }
 
     /// Só a referência da tática ativa, com o mesmo contexto que `Lugares` segura (sem ele o jogo devolve vazio).
     public static void Referencia(Equipe eq, Action<TypedValue> pronto)

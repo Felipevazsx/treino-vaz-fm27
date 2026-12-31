@@ -127,10 +127,10 @@ internal static class Escalacao
     static Dictionary<int, long> original;
     public static bool PodeDesfazer => pedidos > 0;
 
-    static void Enviar(TypedValue tatica, uint evento, TypedValue dado)
+    internal static void Enviar(TypedValue tatica, uint evento, TypedValue dado)
         => GameSubsystems.Get<GameInteropSubsystem>().SendEvent(evento, tatica.Get().TryCast<InteropReference>(), dado);
 
-    static void Por(TypedValue tatica, int lugar, TypedValue pessoa, long id, int indiceAtual)
+    internal static void Por(TypedValue tatica, int lugar, TypedValue pessoa, long id, int indiceAtual)
     {
         var quem = new Record();
         quem[CPessoa] = pessoa;

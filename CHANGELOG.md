@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.35.0 (31/12/2026)
+
+**Substituições automáticas durante a partida.** O plugin passa a fazer sozinho as trocas claras: abre a tática da partida, escolhe quem entra, relê os 11 lugares e só confirma se estiverem certos; caso contrário cancela e avisa. Só mexe com os dados completos, nunca com a tática aberta pelo treinador, e deixa para ele quem está a decidir um jogo por resolver. Desliga-se em Partida/TrocarSozinho. O formato foi visto numa troca feita à mão; falta provar a execução numa partida. Também segura o botão Continuar enquanto calcula o onze do dia, para não se entrar em campo com a equipa antiga.
+
 ## 1.34.0 (31/12/2026)
 
 **Aviso de substituições durante a partida.** O plugin lê a partida aberta (relógio, resultado, condição, nota, cartões e lesões) e avisa quem tirar e quem pôr ao intervalo, aos 55, 68 e 80 minutos, e logo que alguém se lesione. Só avisa: não troca ninguém. A escolha de quem entra usa o nível de cada jogador em cada lugar da tática, escrito pelo escalar.py em substituicoes.txt. Guarda uma troca para uma lesão até aos 80 minutos e não gasta paragem ao intervalo. Falta provar o aviso numa partida. Corrige também a aprendizagem do treino: um salto de atributos de uma semana para a outra já não conta como evolução, e numa carreira nova a linha de base já não fecha em dois ciclos.

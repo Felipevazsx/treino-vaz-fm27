@@ -83,6 +83,30 @@ internal static class SubstituicaoRegra
         return r;
     }
 
+    /// v1.35.0: o que o plugin troca sozinho. Exige dados completos (11 em campo, o jogo a dizer quantas trocas restam) e deixa ao treinador o que é discutível:
+    /// guarda-redes, quem marcou ou está a decidir com o jogo por resolver, e quem entraria sem nível conhecido para o lugar.
+    public static (List<Troca> Fazer, List<Troca> SoAvisar) Separar(IReadOnlyList<Troca> l, int emCampo, long? restamJogo, long? paragensJogo, Janela janela, int vantagem, Func<long, int, double?> valor)
+    {
+        var fazer = new List<Troca>(); var avisar = new List<Troca>();
+        bool dados = emCampo == 11 && restamJogo is > 0 && (janela == Janela.Intervalo || paragensJogo is > 0);
+        foreach (var t in l)
+        {
+            bool seguro = dados && fazer.Count < restamJogo && valor(t.Sai.Id, t.Sai.Lugar).HasValue && valor(t.Entra.Id, t.Sai.Lugar) is > 60
+                && (t.Sai.Lesao || t.Sai.Lugar != 0 && (t.Sai.Nota < 7.5 || vantagem >= 3));
+            (seguro ? fazer : avisar).Add(t);
+        }
+        return (fazer, avisar);
+    }
+
+    /// Depois de pedir as trocas: cada lugar tem de ter quem entra e os outros dez não podem ter mudado. Só assim se confirma.
+    public static bool Bate(IReadOnlyDictionary<int, long> antes, IReadOnlyDictionary<int, long> depois, IReadOnlyList<Troca> l)
+    {
+        if (antes.Count != 11 || depois.Count != 11) return false;
+        var quer = antes.ToDictionary(x => x.Key, x => x.Value);
+        foreach (var t in l) { if (!quer.TryGetValue(t.Sai.Lugar, out long q) || q != t.Sai.Id) return false; quer[t.Sai.Lugar] = t.Entra.Id; }
+        return quer.All(x => depois.TryGetValue(x.Key, out long d) && d == x.Value);
+    }
+
     public static string Texto(IEnumerable<Troca> l) => string.Join("  |  ", l.Select(t => $"sai {Curto(t.Sai.Nome)} ({t.Porque}), entra {Curto(t.Entra.Nome)}"));
     static string Curto(string n) { var p = (n ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries); return p.Length <= 2 ? n ?? "?" : p[0] + " " + p[^1]; }
 
