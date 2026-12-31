@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.3")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.4")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -310,6 +310,13 @@ public class Painel : MonoBehaviour
             else if (++semCarreira == 24) { Plugin.Log.LogWarning("[Treino] não consegui identificar a carreira (clube e treinador): treino parado"); Avisar("TREINO VAZ: não sei que carreira é esta", "O treino automático fica parado até o jogo dizer o clube e o treinador.", 15f); }
             VerInscricoes(d.Value);
             if (!Plugin.Cfg.Automatico) return;
+            // v1.35.4: uma vez por dia pergunto ao jogo quando é o próximo jogo (o save pode não o ter)
+            if (diaProximo != hoje && Plugin.EscalarSozinho)
+            {
+                diaProximo = hoje; Escalacao.JogoAoVivo = "";
+                Vivo.Proximo((dj, _) => { if (dj.HasValue) Escalacao.JogoAoVivo = dj.Value.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture); else if (++semProximo % 5 != 0) diaProximo = 0; });
+                proximaData = Time.unscaledTime + 1f; return;
+            }
             if (OnzeDoDia(hoje)) return;                   // primeiro o onze; o ciclo de treino vem a seguir
             if (!pronta) return;
             if (hoje == ultimaDataVista) return;          // só age quando o dia do jogo muda (ou no arranque)
@@ -373,7 +380,7 @@ public class Painel : MonoBehaviour
     }
 
     // ---------------- v1.19.0: onze no dia da partida, sem gravar ----------------
-    int diaTentado, diaEspera; float esperaOnzeAte, esperaDiaAte;
+    int diaProximo, semProximo, diaTentado, diaEspera; float esperaOnzeAte, esperaDiaAte;
     /// true = estou a escalar para a partida de hoje; o ciclo de treino espera (no máximo 2 minutos).
     bool OnzeDoDia(int hoje)
     {

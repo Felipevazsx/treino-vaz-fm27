@@ -51,6 +51,28 @@ internal static class Vivo
         LerTodos(cam, v => pronto(quem.Select((_, i) => campos.ToDictionary(c => c, c => Pegar(v, $"{e}.S{i}.person.{c}"))).ToList()));
     }
 
+    /// v1.35.4: o próximo jogo dito pelo próprio jogo: (dia, "\tdata\tprova\tadversário\tcasa"), com os números que o save usa.
+    /// O calendário do save não tem os jogos sorteados depois de gravar: nos quartos contra o BRA a conta foi feita para o jogo seguinte.
+    public static void Proximo(Action<DateOnly?, string> pronto)
+    {
+        const string raiz = "Human.Team.NextFixture"; string e = NovoEscopo();
+        LerTodos(new[] { raiz, "Human.Team" }, v =>
+        {
+            var j = Pegar(v, raiz); long? eu = Pegar(v, "Human.Team") is TypedValue t ? RefCampo(t, CampoIdPessoa) : null;
+            if (j == null || j.IsNull || eu == null) { pronto(null, ""); return; }
+            Segurar(e + ".fixture", j);
+            string C(string n) => $"{e}.fixture.{n}";
+            LerTodos(new[] { C("FixtureDate"), C("Competition"), C("HomeTeam"), C("AwayTeam") }, w =>
+            {
+                long? Id(string n) => Pegar(w, C(n)) is TypedValue x && !x.IsNull ? RefCampo(x, CampoIdPessoa) : null;
+                var dia = Semana.Data(Pegar(w, C("FixtureDate"))); long? casa = Id("HomeTeam"), fora = Id("AwayTeam"), prova = Id("Competition");
+                if (dia == null || casa == null || fora == null || prova == null || (casa != eu && fora != eu)) { Plugin.Log.LogInfo($"[Treino] próximo jogo: não consegui ler ({dia}, {prova}, {casa}, {fora}), fica o do save"); pronto(dia, ""); return; }
+                string s = string.Join("\t", "", dia.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), prova & 0xFFFFFF, (casa == eu ? fora : casa) & 0xFFFFFF, casa == eu ? "1" : "0");
+                Plugin.Log.LogInfo("[Treino] próximo jogo:" + s.Replace('\t', ' ')); pronto(dia, s);
+            });
+        });
+    }
+
     /// v1.30.0: jogadores da equipa principal que o jogo marca como "Não Inscrito". leu = false se não respondeu.
     public static void PorInscrever(Action<bool, List<(long Id, string Nome)>> pronto) => Leitor.Equipes(l =>
     {
@@ -105,12 +127,15 @@ internal static class Vivo
                             int les = linhas.Count(x => x.Split('\t')[3] == "1"), sus = linhas.Count(x => x.Split('\t')[4] == "1"), sem = linhas.Count(x => x.Split('\t')[1] == "?");
                             Plugin.Log.LogInfo($"[Treino] ao vivo: {linhas.Count} jogadores em {d.Value:dd/MM/yyyy}, {les} lesionados, {sus} suspensos, {sem} sem condição lida");
                             if (sem > linhas.Count / 10) { fim(false); return; }
-                            try
+                            Proximo((_, jogo) =>
                             {
-                                linhas.Insert(0, d.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
-                                File.WriteAllLines(Ficheiro, linhas, new UTF8Encoding(false)); fim(true);
-                            }
-                            catch (Exception ex) { Plugin.Log.LogWarning("[Treino] ao vivo: " + ex.Message); fim(false); }
+                                try
+                                {
+                                    linhas.Insert(0, d.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + jogo);
+                                    File.WriteAllLines(Ficheiro, linhas, new UTF8Encoding(false)); fim(true);
+                                }
+                                catch (Exception ex) { Plugin.Log.LogWarning("[Treino] ao vivo: " + ex.Message); fim(false); }
+                            });
                             return;
                         }
                         var parte = q.Skip(i).Take(40).ToList();
@@ -126,7 +151,7 @@ internal static class Vivo
                                 if (ent != null && ent != "-1") Plugin.Log.LogInfo($"[Treino] ao vivo: ficha {parte[k].Id} com entrave {ent}{(sinais.Length > 300 ? sinais.Substring(0, 300) : sinais)}");
                                 string fora = AusenciaRegra.NaSelecao(ent, Linhas(C(Sinais)).Select(x => (Numero(Campo(x, AusenciaRegra.Codigo)), Texto(Campo(x, AusenciaRegra.Aviso)))));
                                 linhas.Add(string.Join("\t", parte[k].Id, Num(C("Condition")), Num(C("Sharpness")), Simnao(C("IsInjured")), s1 == "1" || s2 == "1" ? "1" : s1 == "?" ? s2 : s1, fora,
-                                    AusenciaRegra.PorInscrever(Linhas(C(Sinais)).Select(x => Numero(Campo(x, AusenciaRegra.Codigo)))) ? "1" : "0", Num(C(Risco)),
+                                    AusenciaRegra.Inscricao(Linhas(C(Sinais)).Select(x => Numero(Campo(x, AusenciaRegra.Codigo)))), Num(C(Risco)),
                                     AusenciaRegra.TesteFisico(Linhas(C(Sinais)).Select(x => Texto(Campo(x, AusenciaRegra.Sigla)))) ? "1" : "0",
                                     AusenciaRegra.Inelegivel(Linhas(C(Sinais)).Select(x => Numero(Campo(x, AusenciaRegra.Codigo)))) ? "1" : "0"));
                             }

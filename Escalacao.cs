@@ -22,9 +22,13 @@ internal static class Escalacao
     public static bool ACalcular;
     public static void Esquecer() { Lista.Clear(); Jogo = Data = Jovens = DataSave = Frase = ""; SaveLido = 0; }
 
+    /// v1.35.4: o dia do próximo jogo, dito pelo jogo (dd/MM/yyyy).
+    public static string JogoAoVivo = "";
+
     /// O calendário do último save tem jogo nosso neste dia (dd/MM/yyyy)?
     public static bool HaJogo(string dia)
     {
+        if (dia == JogoAoVivo) return true;
         try { string f = Path.Combine(Plugin.Pasta, "escalacao-datas.txt"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == dia); } catch { return false; }
     }
 

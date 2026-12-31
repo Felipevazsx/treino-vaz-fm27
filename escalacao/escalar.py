@@ -35,7 +35,18 @@ def _jogo(caminho):
         def um(f):
             casa = f.home_team_id == eq; adv = f.away_team_id if casa else f.home_team_id
             return dict(data=f.date.isoformat(), comp=f.competition_id, casa=casa, adversario=nomes.get(adv), clube_adv=dono.get(adv))
-        return dict(jogos=[um(f) for f in todos], clube=[n for n in (eu.name, eu.short_name, eu.teams[0].name if hasattr(eu.teams[0], 'name') else None) if n])
+        # v1.35.4: quem anda nas nossas provas. Um jogo sorteado depois do save só chega com o número da equipa
+        prov = {f.competition_id for f in s.fixtures() if eq in (f.home_team_id, f.away_team_id)}
+        eqs = {t for f in s.fixtures() if f.competition_id in prov for t in (f.home_team_id, f.away_team_id)}-{eq}
+        return dict(jogos=[um(f) for f in todos], equipas={str(t): [nomes.get(t), dono.get(t)] for t in eqs}, clube=[n for n in (eu.name, eu.short_name, eu.teams[0].name if hasattr(eu.teams[0], 'name') else None) if n])
+
+
+def com_vivo(j, v):
+    """Junta ao calendário do save o próximo jogo dito pelo jogo (data, prova, equipa, casa). Antes dele não há mais nenhum: o que o save lá tinha foi adiado."""
+    if not v: return j
+    data, comp, eq, casa = v; nome, clube = j.get('equipas', {}).get(str(eq), (None, None)); dia = data.isoformat()
+    velho = next((f for f in j['jogos'] if f['data'] == dia and f['comp'] == comp and f['casa'] == casa and (clube is None or f['clube_adv'] == clube)), None)
+    return dict(j, jogos=[velho or dict(data=dia, comp=comp, casa=casa, adversario=nome, clube_adv=clube)]+[f for f in j['jogos'] if f['data'] > dia])
 
 
 def proximo(j, hoje, dia=None):
@@ -92,7 +103,8 @@ def ler_vivo(f):
     n = lambda x: None if x == '?' else int(x); dia = lambda x: datetime.datetime.strptime(x.strip(), '%d/%m/%Y').date()
     # seleção: None = não está; a data de regresso; date.max = está e não se sabe quando volta
     sel = lambda x: None if x == '0' else dia(x) if '/' in x else datetime.date.max
-    return dia(l[0]), {int(c[0]): tuple(map(n, c[1:5]))+(sel(c[5]) if len(c) > 5 else None, len(c) > 6 and c[6] == '1', n(c[7]) if len(c) > 7 else None, len(c) > 8 and c[8] == '1', len(c) > 9 and c[9] == '1') for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
+    cab = l[0].split('\t'); jogo = (dia(cab[1]), int(cab[2]), int(cab[3]), cab[4].strip() == '1') if len(cab) > 4 else None
+    return dia(cab[0]), {int(c[0]): tuple(map(n, c[1:5]))+(sel(c[5]) if len(c) > 5 else None, int(c[6]) if len(c) > 6 else 0, n(c[7]) if len(c) > 7 else None, len(c) > 8 and c[8] == '1', len(c) > 9 and c[9] == '1') for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}, jogo
 
 
 def aplicar_vivo(d, vivo):
@@ -119,7 +131,7 @@ def ler(origem, vivo=None):
     if not lido:
         m, d, j = _ler_save(origem); lido = d, j
         if CACHE and origem.stat().st_mtime_ns == m: guardar(chave_cache(origem), d, j)
-    d, j = lido; g = proximo(j, d['hoje'], vivo[0] if vivo else None)
+    d, j = lido; j = com_vivo(j, vivo[2] if vivo and vivo[2] and vivo[2][0] >= vivo[0] >= d['hoje'] else None); g = proximo(j, d['hoje'], vivo[0] if vivo else None)
     d.update(datas=g['datas'] if g else [], clube_nomes=g['clube'] if g else [], save=origem.name, mtime=m//1000000, jogo=SimpleNamespace(date=datetime.date.fromisoformat(g['data']), competition_id=g['comp']) if g else None,
              adversario=(g['adversario'], g['casa']) if g else None, clube_adv=g['clube_adv'] if g else None, jogos=j['jogos'], por_clube=d['por_clube'], rivais=d['por_clube'].get(g['clube_adv'] if g else None, []))
     aplicar_vivo(d, vivo)
@@ -145,7 +157,7 @@ def _ler_save(origem):
         g = json.loads(out.decode('utf-8'))
     finally: shutil.rmtree(pasta, ignore_errors=True)
     # só o que a conta usa: os rivais dos jogos que faltam e a amostra com que se mede cada posto (Posto só olha para 110 ou mais)
-    d['por_clube'] = {c: d['por_clube'].get(c, []) for c in {f['clube_adv'] for f in g['jogos']}}
+    d['por_clube'] = {c: d['por_clube'].get(c, []) for c in {f['clube_adv'] for f in g['jogos']} | {c for _, c in g['equipas'].values()}}
     d['curva'] = V.curva(d['todos']); d['todos'] = [p for p in d['todos'] if p.ability.current >= 110]
     return m, d, g
 
@@ -258,6 +270,7 @@ def fora(p, d):
     les = d.get('recente', {}).get(p.uid)
     if les and les[0]+faltam(d) < PARADO.get(les[1], 0): return f'lesionado há {les[0]} dias'
     if v and v[3] == 1: return 'suspenso'
+    if v and len(v) > 5 and v[5] == 2: return 'NÃO INSCRITO nesta competição, o prazo já fechou'
     if v and len(v) > 5 and v[5]: return 'NÃO INSCRITO na competição: inscreve-o'
     if v and len(v) > 8 and v[8]: return 'inelegível para este jogo (emprestado pelo adversário)'
     # o regresso é uma estimativa: se for no próprio dia, não conto com ele

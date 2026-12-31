@@ -28,6 +28,14 @@ d = D(30); d['vivo'] = {1: (95, 95, 0, None, datetime.date.max)}; assert E.fora(
 # não inscrito: o jogo aceita-o na tática mas não o põe a jogar
 d = D(2); d['vivo'] = {1: (99, 100, 0, None, None, True)}; assert 'NÃO INSCRITO' in E.fora(J(99), d)
 d['vivo'] = {1: (99, 100, 0, None, None, False)}; assert E.fora(J(99), d) is None
+d['vivo'] = {1: (99, 100, 0, None, None, 2)}; assert 'prazo já fechou' in E.fora(J(99), d)      # Léo Maná contra o BRA, 22/02/2026
+# v1.35.4: jogo sorteado depois do save. O save só conhece um adiado e o REM a 15/03; o jogo diz BRA a 22/02
+cal = dict(clube=['COR'], equipas={'266': ['BRA', 317]}, jogos=[dict(data='2026-02-20', comp=124, casa=True, adversario='X', clube_adv=9), dict(data='2026-03-15', comp=124, casa=True, adversario='REM', clube_adv=334)])
+hj, bra = datetime.date(2026, 2, 14), (datetime.date(2026, 2, 22), 126, 266, True)
+g = E.proximo(E.com_vivo(cal, bra), hj); assert (g['data'], g['adversario'], g['comp'], g['datas']) == ('2026-02-22', 'BRA', 126, ['2026-02-22', '2026-03-15'])
+assert E.com_vivo(cal, None) is cal and len(cal['jogos']) == 2
+g = E.proximo(E.com_vivo(cal, (datetime.date(2026, 3, 15), 124, 282, True)), hj); assert g['adversario'] == 'REM' and g['clube_adv'] == 334      # o mesmo jogo do save fica com os dados do save
+g = E.proximo(E.com_vivo(cal, (bra[0], 126, 999, False)), hj); assert g['adversario'] is None and g['casa'] is False      # equipa desconhecida: conta como forte
 # v1.35.2: emprestado pelo adversário (Allan contra o FLA) não joga nem vai para o banco
 d['vivo'] = {1: (99, 100, 0, None, None, False, 165, False, True)}; assert 'inelegível' in E.fora(J(99), d)
 d['vivo'] = {1: (99, 100, 0, None, None, False, 165, False, False)}; assert E.fora(J(99), d) is None
@@ -42,6 +50,7 @@ assert desc(275, False)[0] == desc(165, False)[0] and 'risco de lesão alto' in 
 assert desc(84, True)[0]-desc(84, False)[0] == E.DESC_TESTE and desc(None, False) == desc(84, False)
 with tempfile.TemporaryDirectory() as t:
     f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t0\t0\t275\t1\n2\t96\t99\t0\t?\t0\t0\t?\t0\n', encoding='utf-8')
+    f2 = Path(t)/'w.txt'; f2.write_text('22/02/2026\t22/02/2026\t126\t266\t1\n1\t99\t53\t0\t?\t0\t2\t165\t0\t0\n', encoding='utf-8'); w = E.ler_vivo(f2); assert w[0] == bra[0] and w[2] == bra and w[1][1][5] == 2 and E.ler_vivo(f)[2] is None
     v = E.ler_vivo(f)[1]; assert v[1][6:] == (275, True, False) and v[2][6:] == (None, False, False)
     f.write_text('01/02/2026\n1\t99\t53\t0\t?\t0\t0\t165\t0\t1\n', encoding='utf-8'); assert E.ler_vivo(f)[1][1][8] is True
 # v1.35.3: a regra dos jovens não pode afundar um posto nem mexer na baliza (Longo, 47 pontos abaixo do Hugo, contra o SAN em 08/02/2026)

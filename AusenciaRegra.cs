@@ -13,8 +13,10 @@ internal static class AusenciaRegra
     const long Selecao = 5; const string EntraveSelecao = "2";       // vistos no jogo em 15/01/2028 (o entrave 4 é só a idade nas equipas jovens)
 
     /// v1.29.2: "Não Inscrito": o jogo deixa pô-lo na tática mas não o deixa jogar (Araki, 0 minutos em dois jogos, janeiro de 2028).
-    public static bool PorInscrever(IEnumerable<long?> codigos) => codigos.Contains(NaoInscrito);
-    const long NaoInscrito = 19;
+    public static bool PorInscrever(IEnumerable<long?> codigos) => codigos.Any(c => c is NaoInscrito or PrazoFechado);
+    const long NaoInscrito = 19, PrazoFechado = 10;
+    /// v1.35.4: 10 = "Não pode ser inscrito para o próximo jogo", o prazo já fechou (Léo Maná contra o BRA, 22/02/2026). Só se conhecia o 19 e ele foi titular.
+    public static string Inscricao(IEnumerable<long?> codigos) { var l = codigos.ToList(); return l.Contains(PrazoFechado) ? "2" : PorInscrever(l) ? "1" : "0"; }
 
     /// v1.35.2: inelegível para este jogo. Visto: 91 = emprestado que não pode defrontar o clube de origem numa taça (Allan contra o FLA, 01/02/2026). O 32 (idade nas equipas jovens) não conta.
     public static bool Inelegivel(IEnumerable<long?> codigos) => codigos.Contains(EmprestadoImpedido);

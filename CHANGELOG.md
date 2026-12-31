@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.35.4 (31/12/2026)
+
+**Prazo de inscrição fechado e jogos sorteados depois do save.** O ESCALAR ONZE pôs a titular um jogador não inscrito (Léo Maná, quartos do Paulista, 22/02/2026). Duas causas: só se conhecia o sinal 19, e com o prazo fechado o jogo usa o 10; e o calendário vinha do save, que não tinha o jogo sorteado depois, por isso a conta foi feita para o adversário seguinte. Agora o próximo jogo é lido do próprio jogo. Provado na conta com o save real; a leitura ao vivo está por provar.
+
 ## 1.35.3 (31/12/2026)
 
 **Lesões com a tática aberta e limite na regra dos jovens.** As trocas automáticas ficaram provadas em jogo com a 1.35.2 (COR 3-0 SAN, 08/02/2026): duas ao intervalo e duas aos 80', confirmadas e cumpridas. Quando alguém se lesiona é o próprio jogo que abre a tática, e o plugin ficava à espera do treinador: agora dá-lhe 8 segundos e, se ninguém mexer, troca só o lesionado (por provar em jogo). A regra dos três jovens deixa de escolher quem afunda o posto e nunca mexe na baliza: tinha posto o guarda-redes suplente, 47 pontos abaixo do titular.

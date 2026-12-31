@@ -179,6 +179,7 @@ namespace TreinoVaz
             Ver(AusenciaRegra.NaSelecao("2", new (long?, string)[0]) == "1" && AusenciaRegra.NaSelecao("-1", new[] { Sn(5, null) }) == "1", "na seleção sem data");
             Ver(AusenciaRegra.NaSelecao("4", new[] { Sn(32, "Inelegível por ter idade superior") }) == "0" && AusenciaRegra.NaSelecao(null, new (long?, string)[0]) == "0", "a idade nas equipas jovens não tira ninguém do onze");
             // v1.29.2: códigos vistos a 29/01/2028
+            Ver(AusenciaRegra.Inscricao(new long?[] { 10, 0 }) == "2" && AusenciaRegra.PorInscrever(new long?[] { 10 }) && AusenciaRegra.Inscricao(new long?[] { 19 }) == "1" && AusenciaRegra.Inscricao(new long?[] { 32, 0, null }) == "0", "com o prazo de inscrição fechado também não joga");
             Ver(AusenciaRegra.PorInscrever(new long?[] { null, 0, 19 }) && !AusenciaRegra.PorInscrever(new long?[] { 32, 1, 5 }) && !AusenciaRegra.PorInscrever(new long?[0]), "quem não está inscrito não joga; idade, suspensão e seleção são outros avisos");
             // v1.30.0: inscrições (folha real da liga a 03/02/2028: 25/25, prazo 02/02, reabre 01/07)
             DateOnly Di(int m, int d) => new(2028, m, d);
