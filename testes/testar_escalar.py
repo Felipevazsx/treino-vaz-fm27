@@ -32,4 +32,11 @@ import tempfile
 with tempfile.TemporaryDirectory() as t:
     f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t24/01/2028\n2\t90\t90\t0\t?\t0\n3\t90\t90\t0\t?\t1\n4\t90\t90\t0\t?\n', encoding='utf-8')
     v = E.ler_vivo(f)[1]; assert [v[i][4] for i in (1, 2, 3, 4)] == [volta, None, datetime.date.max, None] and not any(v[i][5] for i in v)      # a linha 4 é da versão anterior
+# v1.33.0: risco (275 = muito alto, 165 = alto) e teste físico
+def desc(risco, tf): d = D(0); d['vivo'] = {1: (95, 95, 0, None, None, False, risco, tf)}; return E.estado(J(95), d)
+assert desc(275, False)[0]-desc(165, False)[0] == E.DESC_RISCO and 'risco de lesão MUITO ALTO' in desc(275, False)[1]
+assert desc(84, True)[0]-desc(84, False)[0] == E.DESC_TESTE and desc(None, False) == desc(84, False)
+with tempfile.TemporaryDirectory() as t:
+    f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t0\t0\t275\t1\n2\t96\t99\t0\t?\t0\t0\t?\t0\n', encoding='utf-8')
+    v = E.ler_vivo(f)[1]; assert v[1][6:] == (275, True) and v[2][6:] == (None, False)
 print('escalar.py: tudo certo')

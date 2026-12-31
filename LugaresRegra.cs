@@ -29,6 +29,17 @@ internal static class LugaresRegra
     /// Põe 0 nos lugares do onze que o jogo não devolveu.
     public static void Cheio(Dictionary<int, long> onze) { for (int i = 0; i < 11; i++) onze.TryAdd(i, 0); }
 
+    /// v1.33.0: a leitura do banco serve se devolver o onze que já sei. Banco vazio só se aceita pelo caminho que já deu bancos certos no jogo:
+    /// por outro, "ninguém" pode ser só uma leitura que não funciona.
+    public static bool BancoServe(bool onzeCerto, bool temSuplentes, bool caminhoProvado) => onzeCerto && (temSuplentes || caminhoProvado);
+
+    /// Os lugares do banco onde pôr quem falta: primeiro os de quem sobra, depois os vazios (banco inteiro em 05/01/2026, ou o lugar de quem foi vendido, em 18/01/2026).
+    public static List<int> Destinos(Dictionary<int, long> tem, IEnumerable<long> querem, int quantos)
+    {
+        var q = querem.ToHashSet();
+        return tem.Where(x => x.Key > 10 && !q.Contains(x.Value)).Select(x => x.Key).OrderBy(x => x).Concat(Enumerable.Range(11, quantos).Where(k => !tem.ContainsKey(k))).ToList();
+    }
+
     /// A posição com bola do lugar (sem o lado) bate com o rótulo da sugestão? Se a tática mudou depois do save, não se mexe em nada.
     /// v1.32.1: "Ala" é o rótulo de duas linhas, a dos médios-ala (256/512) e a dos alas recuados (32/64). Só a primeira contava, e toda a tática com alas recuados era recusada.
     public static bool MesmoLugar(string rotulo, long p)

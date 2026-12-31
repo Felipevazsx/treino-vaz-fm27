@@ -37,7 +37,7 @@ internal static class Regras
     /// Nível de risco de lesão 0..4 (0 baixo ... 4 muito alto), venha número ou texto.
     public static int NivelRisco(Jogador j)
     {
-        if (j.RiscoNivel.HasValue) return (int)Math.Clamp(j.RiscoNivel.Value, 0, 4);
+        if (j.RiscoNivel.HasValue) return j.RiscoNivel >= Fisio.RiscoMuitoAlto ? 4 : j.RiscoNivel >= Fisio.RiscoAlto ? 3 : j.RiscoNivel >= 100 ? 1 : 0;
         string r = j.Risco ?? "";
         if (Contem(r, "muito alto", "very high")) return 4;
         if (Contem(r, "alto", "high")) return 3;
@@ -130,6 +130,8 @@ internal static class Regras
             else if (j.RecomendacaoIntensidade == 10001) { alvo = 2; motivo = "fisioterapeuta pede Normal"; }
             else if (j.Idade <= cfg.IdadeMaxDupla && cond >= cfg.CondicaoMinimaDupla && j.RecomendacaoIntensidade != 10000) { alvo = 3; motivo = $"jovem ({j.Idade}) em forma ({cond}%)"; }
             else if (j.Idade >= 31 || (cond >= 0 && cond < cfg.CondicaoMinimaDupla && Igual(j.IntensidadeAtual, j.Intensidades[3].Nome))) { alvo = 2; motivo = j.Idade >= 31 ? $"veterano ({j.Idade})" : $"condição {cond}% abaixo do mínimo da dupla"; }
+            int teto = Fisio.TetoRisco(j.RiscoNivel);
+            if ((alvo > 0 ? alvo : idxAtual) > teto) { alvo = teto; motivo = $"risco de lesão {(teto == 1 ? "muito alto" : "alto")} ({j.RiscoNivel})"; }
             if (alvo > 0 && !Igual(j.Intensidades[alvo].Nome, j.IntensidadeAtual))
             {
                 // descer (fisio / cansaço) é sempre permitido; SUBIR só se o corpo já teve tempo de responder

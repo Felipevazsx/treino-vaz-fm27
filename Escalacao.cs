@@ -227,10 +227,10 @@ internal static class Escalacao
                             Tatica.Banco(tatica, titulares, quantos, b =>
                             {
                                 if (b == null) { fim(onzeOk + ". Não consegui ler o banco, por isso não lhe mexi: confere-o tu."); return; }
-                                int lugares = Math.Min(alvo.Count, b.Keys.Count(x => x > 10));
+                                int lugares = alvo.Count;      // a sugestão já vem com os lugares que a convocatória tem
                                 // v1.24.0: também o banco vai todo seguido; Suplente confere e acerta o que faltar
                                 var quer = alvo.Take(lugares).ToList(); var ids = quer.Select(x => x.Id).ToHashSet();
-                                var entram = quer.Where(x => !b.ContainsValue(x.Id)).ToList(); var saem = b.Where(x => x.Key > 10 && !ids.Contains(x.Value)).OrderBy(x => x.Key).Select(x => x.Key).ToList();
+                                var entram = quer.Where(x => !b.ContainsValue(x.Id)).ToList(); var saem = LugaresRegra.Destinos(b, ids, lugares);
                                 int nb = Math.Min(entram.Count, saem.Count);
                                 if (nb == 0) { Suplente(0, b); return; }
                                 BancoSeguido(0);
@@ -256,7 +256,7 @@ internal static class Escalacao
                                     var querem = alvo.Take(lugares).Select(x => x.Id).ToHashSet();
                                     // quem já está no banco fica onde está; só entram os que faltam, no lugar de quem sobra
                                     var falta = alvo.Take(lugares).FirstOrDefault(x => !tem.ContainsValue(x.Id));
-                                    var sai = tem.Where(x => x.Key > 10 && !querem.Contains(x.Value)).OrderBy(x => x.Key).Select(x => x.Key).DefaultIfEmpty(-1).First();
+                                    var sai = LugaresRegra.Destinos(tem, querem, lugares).DefaultIfEmpty(-1).First();
                                     if (falta == null || sai < 0) { fim($"{onzeOk}. BANCO: {i + feitasNoBanco} mudanças, {lugares} lugares confirmados."); return; }
                                     if (i >= 15) { fim(onzeOk + ". O banco não ficou como queria: confere-o."); return; }
                                     passo($"Banco: a pôr {falta.Nome}...");
@@ -267,6 +267,8 @@ internal static class Escalacao
                                     {
                                         if (n != null && n.TryGetValue(sai, out var q) && q == falta.Id) { enviadas++; Suplente(i + 1, n); return; }
                                         if (vez < 2) { Ver(vez + 1); return; }
+                                        // a prova pode ter menos lugares do que a sugestão: lugar que estava vazio e continua vazio não é avaria
+                                        if (n != null && !tem.ContainsKey(sai) && !n.ContainsKey(sai)) { fim($"{onzeOk}. BANCO: {i + feitasNoBanco} mudanças, {n.Keys.Count(x => x > 10)} lugares confirmados; o jogo não aceitou mais ninguém."); return; }
                                         Plugin.Log.LogWarning($"[Treino] banco parou em {sai}: " + (n == null ? "onze diferente ou ilegível" : string.Join(", ", n.Select(x => $"{x.Key}={x.Value}"))));
                                         fim($"{onzeOk}. O banco parou em {falta.Nome} (S{sai - 10}): confere o onze e o banco, ou carrega em DESFAZER ONZE.");
                                     }));

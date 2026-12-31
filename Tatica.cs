@@ -108,7 +108,7 @@ internal static class Tatica
                     long? id = RefCampo(x, CampoIdPessoa) ?? RefCampo(Campo(x, CampoJogadorNoLugar), CampoIdPessoa) ?? RefCampo(Campo(x, 1886157170u), CampoIdPessoa);
                     if (id is long i && i > 0) r[k] = i;
                 }
-                bool certo = onze.All(o => r.TryGetValue(o.Key, out var q) && q == o.Value) && r.Keys.Any(k => k > 10);
+                bool certo = LugaresRegra.BancoServe(onze.All(o => r.TryGetValue(o.Key, out var q) && q == o.Value), r.Keys.Any(k => k > 10), n == "PlayerFromTeamSelectionIndex");
                 if (leituraDoBanco == null || !certo) Plugin.Log.LogInfo($"[Treino] banco por {n}: {(certo ? "certo" : "não serve")}, {r.Count} lidos; lugar 11 = {Descrever(Pegar(v, $"{Slot(e, true, 11)}.T.{n}"))}");
                 if (certo) { leituraDoBanco = n; pronto(r); return; }
             }

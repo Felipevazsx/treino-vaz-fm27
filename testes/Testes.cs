@@ -205,6 +205,20 @@ namespace TreinoVaz
             Ver(!PlanoEvolucao.Conhecido && PlanoEvolucao.Falta(1) == 0 && PlanoEvolucao.Merece(8), "plano de outra carreira não conta");
             PlanoEvolucao.Elenco(new long[] { 1, 2, 3, 4 }); PlanoEvolucao.Elenco(new long[] { 7 });
             Ver(PlanoEvolucao.Falta(1) == 40 && PlanoEvolucao.Merece(2) && !PlanoEvolucao.Merece(4), "com plano, só se promove quem ainda pode crescer");
+            // v1.33.0: semana presa à segunda-feira. 12/01/2026 é segunda
+            int S(int d, int m = 1) => new DateOnly(2026, m, d).DayNumber;
+            Ver(CicloRegra.Vence(S(14), S(19), 7) && !CicloRegra.Vence(S(14), S(18), 7), "ciclo de quarta: o seguinte volta à segunda, não à quarta");
+            Ver(!CicloRegra.Vence(S(16), S(19), 7) && CicloRegra.Vence(S(16), S(20), 7) && CicloRegra.Vence(S(20), S(26), 7), "nunca dois ciclos colados, e depois acerta o passo");
+            Ver(!CicloRegra.Vence(S(12), S(18), 7) && CicloRegra.Vence(S(12), S(19), 7) && !CicloRegra.Vence(S(12), S(19), 14) && CicloRegra.Vence(0, S(15), 7), "segunda a segunda; outro intervalo escolhido mantém-se");
+            Ver(CicloRegra.Faltam(S(14), S(15), 7) == 4 && CicloRegra.Faltam(S(12), S(19), 7) == 0, "dias que faltam pela mesma regra");
+            Ver(CicloRegra.ConversaCedo(4, 7) && !CicloRegra.ConversaCedo(5, 7) && CicloRegra.ConversaCedo(9, 10), "conversa não perde uma semana quando o ciclo volta à segunda");
+            Ver(Fisio.TetoRisco(275) == 1 && Fisio.TetoRisco(165) == 2 && Fisio.TetoRisco(84) == 3 && Fisio.TetoRisco(null) == 3, "risco lido na escala do jogo limita a intensidade");
+            Ver(LugaresRegra.BancoServe(true, false, true) && !LugaresRegra.BancoServe(true, false, false) && !LugaresRegra.BancoServe(false, true, true), "banco vazio só pelo caminho provado");
+            Ver(string.Join(",", LugaresRegra.Destinos(new() { [0] = 1 }, new long[] { 8, 9 }, 2)) == "11,12" && string.Join(",", LugaresRegra.Destinos(new() { [0] = 1, [11] = 8, [12] = 7 }, new long[] { 8, 9 }, 2)) == "12", "banco vazio enche do primeiro lugar; com gente, entra por quem sobra");
+            Ver(string.Join(",", LugaresRegra.Destinos(new() { [0] = 1, [11] = 8, [13] = 7 }, new long[] { 8, 9, 7 }, 3)) == "12", "o lugar de quem foi vendido também se enche");
+            Ver(AusenciaRegra.TesteFisico(new[] { "Est", "TF" }) && !AusenciaRegra.TesteFisico(new[] { "Est", null }), "sigla TF");
+            var li = InscricaoRegra.NosLivres(new long[] { 1, 5, 6 }, Fo(5, Di(2, 2), 2, 3, 4), va);
+            Ver(li.Count == 2 && li[0].Id == 1 && li[1].Id == 5, "os lugares livres são para os de maior nível");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
 
             Directory.Delete(Plugin.Pasta, true);

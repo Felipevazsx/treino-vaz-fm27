@@ -19,8 +19,8 @@ internal static class Vivo
     static readonly string[] Fixos = { "Condition", "Sharpness" };
     static readonly string[] Lesao = { "IsInjured", "InjuryExpectedReturnsNextFixtureString", "InjurySeverity" };
     static readonly string[] Suspenso = { "CurrentSuspensionsCount", "IsSuspended", "CurrentSuspensions" };
-    const string Sinais = "PlayerStatusFlagsForTeam", Entrave = "TacticsUnavailabilityStatus";      // -1 = pode entrar na tática
-    static readonly string[] Outros = { Sinais, Entrave, "Morale" };
+    const string Sinais = "PlayerStatusFlagsForTeam", Entrave = "TacticsUnavailabilityStatus", Risco = "OverallInjuryRisk";      // -1 = pode entrar na tática
+    static readonly string[] Outros = { Sinais, Entrave, Risco, "Morale" };
     static List<string> uteis;      // os campos a que o jogo responde, vistos no primeiro jogador
     static string Ficheiro => Path.Combine(Plugin.Pasta, "escalacao-vivo.txt");
 
@@ -31,9 +31,11 @@ internal static class Vivo
         var cam = l.Select((_, i) => $"{e}.T{i}.team.PlayersAvailableForTraining").ToList();
         LerTodos(cam, v =>
         {
+            // v1.33.0: os sinais (não inscrito, inelegível...) dependem da equipa que pergunta: é sempre a principal, também para quem é do Sub-20
+            var minha = l.FirstOrDefault(x => x.Principal)?.Ref;
             var r = new List<(TypedValue, TypedValue, long)>(); var vistos = new HashSet<long>();
             for (int i = 0; i < l.Count; i++)
-                foreach (var p in Linhas(Pegar(v, cam[i]))) if (RefCampo(p, CampoIdPessoa) is long n && vistos.Add(n)) r.Add((l[i].Ref, p, n));
+                foreach (var p in Linhas(Pegar(v, cam[i]))) if (RefCampo(p, CampoIdPessoa) is long n && vistos.Add(n)) r.Add((minha ?? l[i].Ref, p, n));
             pronto(r);
         });
     });
@@ -89,7 +91,7 @@ internal static class Vivo
                     var u = todos.Where(c => r.Any(x => x[c] != null && !x[c].IsNull)).ToList();
                     Plugin.Log.LogInfo("[Treino] ao vivo, campos: " + string.Join("; ", todos.Select(c => c + "=" + string.Join(",", r.Select(x => Curto(x[c]))))));
                     if (!Fixos.All(u.Contains)) { fim(false); return; }
-                    uteis = u.Where(c => c is "Condition" or "Sharpness" or "IsInjured" or "CurrentSuspensionsCount" or "IsSuspended" or Sinais or Entrave).ToList();
+                    uteis = u.Where(c => c is "Condition" or "Sharpness" or "IsInjured" or "CurrentSuspensionsCount" or "IsSuspended" or Sinais or Entrave or Risco).ToList();
                     Blocos();
                 });
 
@@ -124,7 +126,8 @@ internal static class Vivo
                                 if (ent != null && ent != "-1") Plugin.Log.LogInfo($"[Treino] ao vivo: ficha {parte[k].Id} com entrave {ent}{(sinais.Length > 300 ? sinais.Substring(0, 300) : sinais)}");
                                 string fora = AusenciaRegra.NaSelecao(ent, Linhas(C(Sinais)).Select(x => (Numero(Campo(x, AusenciaRegra.Codigo)), Texto(Campo(x, AusenciaRegra.Aviso)))));
                                 linhas.Add(string.Join("\t", parte[k].Id, Num(C("Condition")), Num(C("Sharpness")), Simnao(C("IsInjured")), s1 == "1" || s2 == "1" ? "1" : s1 == "?" ? s2 : s1, fora,
-                                    AusenciaRegra.PorInscrever(Linhas(C(Sinais)).Select(x => Numero(Campo(x, AusenciaRegra.Codigo)))) ? "1" : "0"));
+                                    AusenciaRegra.PorInscrever(Linhas(C(Sinais)).Select(x => Numero(Campo(x, AusenciaRegra.Codigo)))) ? "1" : "0", Num(C(Risco)),
+                                    AusenciaRegra.TesteFisico(Linhas(C(Sinais)).Select(x => Texto(Campo(x, AusenciaRegra.Sigla)))) ? "1" : "0"));
                             }
                             Um(i + 40);
                         });

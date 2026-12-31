@@ -50,15 +50,20 @@ internal static class InscricaoRegra
         return r;
     }
 
+    /// v1.33.0: quem fica com os lugares livres (os de maior nível). Antes o aviso dizia só "há 1 lugar" e o melhor passava despercebido.
+    public static List<Valor> NosLivres(IEnumerable<long> entram, Folha f, Dictionary<long, Valor> valores)
+        => entram.Where(valores.ContainsKey).Select(x => valores[x]).OrderByDescending(x => x.Nivel).Take(f.Maximo > 0 ? Math.Max(0, f.Maximo - f.Inscritos.Count) : 0).ToList();
+
     /// O texto do aviso para uma prova; vazio se ninguém falta nela.
     public static string Texto(Folha f, IReadOnlyList<(long Id, string Nome)> faltam, Dictionary<long, Valor> valores, DateOnly hoje)
     {
-        var q = faltam.Where(x => !f.Inscritos.Contains(x.Id)).ToList(); if (q.Count == 0) return "";
+        var q = faltam.Where(x => !f.Inscritos.Contains(x.Id)).OrderByDescending(x => valores.TryGetValue(x.Id, out var v) ? v.Nivel : 0).ToList(); if (q.Count == 0) return "";
         string nomes = string.Join(", ", q.Select(x => x.Nome));
         if (!DaTempo(f, hoje)) return $"{f.Prova}: {nomes} sem inscrição e o prazo já fechou" + (f.Reabre > hoje ? $"; reabre a {f.Reabre:dd/MM/yyyy}." : ".");
         int dias = f.Prazo == null ? -1 : f.Prazo.Value.DayNumber - hoje.DayNumber, livres = f.Maximo - f.Inscritos.Count;
         string s = $"{f.Prova}: inscreve {nomes}" + (dias < 0 ? "" : dias == 0 ? ", ACABA HOJE" : dias == 1 ? ", acaba amanhã" : $" até {f.Prazo:dd/MM} (faltam {dias} dias)") + ".";
         if (f.Maximo > 0) s += livres > 0 ? $" Há {livres} lugar{(livres > 1 ? "es" : "")}." : $" Lista cheia ({f.Inscritos.Count}/{f.Maximo}).";
+        var livre = NosLivres(q.Select(x => x.Id), f, valores); if (livre.Count > 0) s += $" Primeiro: {string.Join(", ", livre.Select(x => $"{x.Nome} (nível {x.Nivel:0})"))}.";
         foreach (var (id, sai) in Trocas(q.Select(x => x.Id), f, valores)) s += $" {valores[id].Nome} pode entrar por {sai.Nome} ({sai.Minutos} min).";
         var c = f.Limites.Where(x => Cheio(x.Conta)).Select(x => x.Nome).ToList();
         if (c.Count > 0) s += " Também no limite: " + string.Join(", ", c) + ".";

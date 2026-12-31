@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.33.0 (31/12/2026)
+
+**Ciclo de treino à segunda-feira, com o jogo parado, e risco de lesão lido na escala certa.** Visto em três partidas do Paulista. O ciclo contava 7 dias desde o último, por isso ficava preso a meio da semana: agora volta à segunda-feira. Começava com o jogo ainda a passar os dias e lia só parte da equipa: agora espera que o jogo pare e, enquanto trabalha, o botão Continuar não recebe cliques (no máximo 3 minutos). O risco de lesão era lido de 0 a 4, mas o jogo usa um número sem teto (275 = muito alto, 165 = alto, 84 = abaixo da média): agora limita a Dupla Intensidade e pesa na escolha do onze, tal como o teste físico. O banco vazio, ou com o lugar de quem foi vendido, passa a ser preenchido. O aviso de inscrição diz primeiro quem é o melhor de fora. Se muitas mudanças de treino não pegam, o relatório explica porquê.
+
 ## 1.32.1 (31/12/2026)
 
 **ESCALAR ONZE aceita táticas com alas recuados.** O rótulo Ala serve para os médios-ala e para os alas recuados, mas a conferência antes de mexer na equipa só aceitava os primeiros. Toda a tática com alas recuados era recusada com o aviso de que não era a do save, e gravar outra vez não resolvia. A regra passou para LugaresRegra, com testes que usam as posições devolvidas pelo jogo.

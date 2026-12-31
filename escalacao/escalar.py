@@ -16,6 +16,7 @@ import contratar as C, evolucao as V
 JOVENS, IDADE_JOVEM, BANCO = 3, 21, 12
 COND_MIN = 75          # abaixo disto não começa o jogo
 PARADO = {1: 5, 2: 14, 3: 21}      # dias sem jogar depois de uma lesão pequena, média ou grave (estimativa: o save não diz bem quando volta)
+RISCO_MUITO_ALTO, DESC_RISCO, DESC_TESTE = 250, 12, 10     # 275 = "Muito Alto" no ecrã do jogo (15/01/2026). Os descontos são escolha minha, não medidos
 RECUPERA = .78         # por dia sobra 78% do cansaço. Medido no Girona de 09 para 15/01/2028: 65→94, 63→94, 73→96, 68→91 (previsto 92, 92, 94, 93)
 MORAL = {'extremely_poor': 4, 'very_poor': 3, 'poor': 2}
 
@@ -85,13 +86,13 @@ def guardado(ch):
 
 
 def ler_vivo(f):
-    """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso, seleção, por inscrever)}); None = o jogo não respondeu."""
+    """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso, seleção, por inscrever, risco, teste físico)}); None = o jogo não respondeu."""
     try: l = Path(f).read_text(encoding='utf-8').splitlines()
     except OSError: return None
     n = lambda x: None if x == '?' else int(x); dia = lambda x: datetime.datetime.strptime(x.strip(), '%d/%m/%Y').date()
     # seleção: None = não está; a data de regresso; date.max = está e não se sabe quando volta
     sel = lambda x: None if x == '0' else dia(x) if '/' in x else datetime.date.max
-    return dia(l[0]), {int(c[0]): tuple(map(n, c[1:5]))+(sel(c[5]) if len(c) > 5 else None, len(c) > 6 and c[6] == '1') for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
+    return dia(l[0]), {int(c[0]): tuple(map(n, c[1:5]))+(sel(c[5]) if len(c) > 5 else None, len(c) > 6 and c[6] == '1', n(c[7]) if len(c) > 7 else None, len(c) > 8 and c[8] == '1') for c in (x.split('\t') for x in l[1:]) if len(c) >= 5}
 
 
 def aplicar_vivo(d, vivo):
@@ -240,6 +241,9 @@ def estado(p, d):
     if k: a.append('moral baixa')
     les = d.get('recente', {}).get(p.uid)
     if les and les[1] > 1: t += 5; a.append(f'lesão há {les[0]} dias')
+    v = (d.get('vivo') or {}).get(p.uid) or ()
+    if len(v) > 6 and v[6] is not None and v[6] >= RISCO_MUITO_ALTO: t += DESC_RISCO; a.append('risco de lesão MUITO ALTO')
+    if len(v) > 7 and v[7]: t += DESC_TESTE; a.append('em teste físico')
     t += 6*max(0, 1-m/600)                      # conhece a tática: desconto some aos 600 minutos no time principal
     if m < 200: a.append(f'pouco habituado à tática ({m} min)')
     return t, a

@@ -119,6 +119,9 @@ internal static class Auditor
         foreach (var q in QuerMudarDeNovo) Alertas.Add($"[ATENÇÃO] pegou, mas a regra já quer mudar outra vez (vai-e-vem): {q}");
     }
 
+    /// v1.33.0: visto em 13/01/2026: 31 de 31 falhas eram do Sub-20 porque quem mandava nos treinos individuais dele era o treinador dessa equipa.
+    public const string Porque = "Muitas mudanças não pegaram: o mais provável é o treino individual dessa equipa estar entregue ao treinador dela. Em Treino, Responsabilidades, assume os treinos individuais e corre outra vez.";
+
     public static void Escrever(string titulo, bool comVerificacao)
     {
         var l = new List<string> { $"===== AUDITORIA {titulo} — {DateTime.Now:yyyy-MM-dd HH:mm}" };
@@ -127,6 +130,7 @@ internal static class Auditor
         if (comVerificacao)
             l.Add(NaoPegou.Count == 0 ? $"Verificação: as {Esperado.Count} mudanças aplicadas foram confirmadas na releitura do jogo."
                                      : $"Verificação: {NaoPegou.Count} de {Esperado.Count} mudanças NÃO PEGARAM: " + string.Join("; ", NaoPegou));
+        if (comVerificacao && NaoPegou.Count >= 5) l.Insert(3, Porque);
         l.Add("-- Alertas"); l.AddRange(Alertas.OrderBy(a => a.StartsWith("[GRAVE]") ? 0 : a.StartsWith("[ATENÇÃO]") ? 1 : 2));
         l.Add("-- Fichas (todos os números lidos)"); l.AddRange(Fichas);
         l.Add("");

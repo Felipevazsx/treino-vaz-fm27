@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.32.1")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.33.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -162,13 +162,24 @@ public class Painel : MonoBehaviour
         }
         try { Entrada.Atualizar(); if (Entrada.F8) { if (aberto) aberto = false; else Abrir(); Plugin.Log.LogInfo($"[Treino] F8: aberto={aberto}"); } }
         catch (Exception e) { if (!erroEntrada) { erroEntrada = true; Plugin.Log.LogError("[Treino] teclado/rato: " + e); } }
-        try { Entrada.Escudo(aberto ? rectPainel : RectLancador.Contains(Entrada.Rato) ? RectLancador : new Rect(0, 0, 0, 0)); }
+        try { Entrada.Escudo(aberto ? rectPainel : PrendeContinuar ? new Rect(Screen.width * .8f, 0, Screen.width * .2f, Screen.height * .06f) : RectLancador.Contains(Entrada.Rato) ? RectLancador : new Rect(0, 0, 0, 0)); }
         catch (Exception e) { if (!erroEscudo) { erroEscudo = true; Plugin.Log.LogError("[Treino] escudo: " + e); } }
         try { VerPropostas(); } catch (Exception e) { proximaProposta = Time.unscaledTime + 120f; Plugin.Log.LogWarning("[Treino] propostas: " + e.Message); }
         try { Automatico(); } catch (Exception e) { Plugin.Log.LogWarning("[Treino] automático: " + e.Message); }
     }
 
     bool erroEntrada, erroEscudo;
+    int parado, semEstado; float presoDesde;
+    /// v1.33.0: enquanto o ciclo corre, o botão Continuar não recebe cliques: avançar o dia a meio deixava conversas e treinos por fazer. No máximo 3 minutos.
+    bool PrendeContinuar
+    {
+        get
+        {
+            if (!emCiclo && !ocupado) { presoDesde = 0; return false; }
+            if (presoDesde == 0) presoDesde = Time.unscaledTime;
+            return Time.unscaledTime - presoDesde < 180f;
+        }
+    }
     Rect rectPainel;
 
     // ---------------- aviso no ecrã (por cima de tudo, mesmo com o painel fechado) ----------------
@@ -296,10 +307,14 @@ public class Painel : MonoBehaviour
             if (!pronta) return;
             if (hoje == ultimaDataVista) return;          // só age quando o dia do jogo muda (ou no arranque)
             bool primeiraVez = ultimaDataVista == 0;
+            // v1.33.0: com o jogo a passar os dias, a leitura vinha a meio (17 de 29 titulares em 12/01/2026) e o ciclo repetia-se dias depois. Espero que ele pare.
+            if (Partida.Impede() is string espera && (espera.Contains("processar") || espera.Contains("partida") || ++semEstado < 20)) { parado = 0; proximaData = Time.unscaledTime + 1f; return; }
+            if (++parado < 3) { proximaData = Time.unscaledTime + 1f; return; }      // três leituras seguidas parado: não é só uma pausa entre dois dias
+            parado = semEstado = 0;
             ultimaDataVista = hoje;
-            bool vence = ultimoCiclo == 0 || hoje < ultimoCiclo || hoje - ultimoCiclo >= Plugin.Cfg.IntervaloDias;
+            bool vence = CicloRegra.Vence(ultimoCiclo, hoje, Plugin.Cfg.IntervaloDias);
             bool soSem = !vence && semanaPendente && Plugin.Cfg.Semana;
-            if (!vence && !soSem) { status = $"Automático: próximo ciclo em {Plugin.Cfg.IntervaloDias - (hoje - ultimoCiclo)} dia(s) de jogo."; return; }
+            if (!vence && !soSem) { status = $"Automático: próximo ciclo em {CicloRegra.Faltam(ultimoCiclo, hoje, Plugin.Cfg.IntervaloDias)} dia(s) de jogo."; return; }
             // no arranque espera um pouco para o save assentar
             Dados.Depois(primeiraVez ? 10f : 0f, () =>
             {
@@ -315,6 +330,7 @@ public class Painel : MonoBehaviour
                 {
                     inicioEm = 0;
                     if (ocupado) { emCiclo = false; return; }
+                    if (Partida.Impede() is string andou && (andou.Contains("processar") || andou.Contains("partida"))) { emCiclo = false; ultimaDataVista = 0; return; }      // o jogo avançou durante o aviso
                     Plugin.Log.LogInfo($"[Treino] ciclo automático ({d.Value:dd/MM/yyyy})");
                     cicloAuto = true; soSemana = soSem; jogadoresOk = true;
                     Memoria.Hoje = hoje;
@@ -618,6 +634,7 @@ public class Painel : MonoBehaviour
                         if (!soSemana) Auditor.Escrever(cicloAuto ? "ciclo automático" : "aplicar", true);   // só-semana não apaga a auditoria dos jogadores
                         relatorio.Clear(); relatorio.AddRange(relatorioGuardado);
                         relatorio.Add(Auditor.NaoPegou.Count == 0 ? $"AUDITORIA: {Auditor.Esperado.Count} mudanças confirmadas no jogo." : $"AUDITORIA: {Auditor.NaoPegou.Count} mudanças NÃO PEGARAM: " + string.Join("; ", Auditor.NaoPegou));
+                        if (Auditor.NaoPegou.Count >= 5) relatorio.Insert(relatorio.Count - 1, Auditor.Porque);
                         relatorio.Add($"AUDITORIA: {Auditor.Alertas.Count} alertas — ver auditoria.txt");
                         File.WriteAllLines(Path.Combine(Plugin.Pasta, "ultimo-aplicar.txt"), relatorio, new UTF8Encoding(false));
                         ocupado = false;
@@ -691,7 +708,7 @@ public class Painel : MonoBehaviour
                             && j.ConversasElogio.Count > 0 && !Afinador.JaPromovido(j.PessoaId))
                         { tc = TipoConversa.TreinarComMaisVelhos; motivoConversa = $"nota de treino {j.Nota:0.00} ≥ {Afinador.PromoverNota:0.0}"; promovidos++; }
                         int dConv = MemoriaDias.Desde(j, "conversa");
-                        if (tc != TipoConversa.Nenhuma && dConv < Plugin.Cfg.DiasEntreConversas)
+                        if (tc != TipoConversa.Nenhuma && CicloRegra.ConversaCedo(dConv, Plugin.Cfg.DiasEntreConversas))
                         { motivoConversa = $"conversou há {dConv} dia(s) (mínimo {Plugin.Cfg.DiasEntreConversas}): deixo assentar — queria {Conversa.Nome(tc)}"; tc = TipoConversa.Nenhuma; }
                         if (tc != TipoConversa.Nenhuma && (aplicarEquipa || !aplicar)) conversas.Add((j, tc));
                         if (tc != TipoConversa.Nenhuma) relatorio.Add($"  {j.Nome}: {Conversa.Nome(tc)} ({motivoConversa})");
