@@ -92,6 +92,19 @@ namespace TreinoVaz
             Ver(Directory.GetDirectories(Carreira.Pasta, "antes-de-recuar-*").Length == 1, "e guarda uma cópia");
             Ver(!Carreira.Ver("10-1", Hoje + 1, out pronta) && pronta, "um dia normal não recarrega nada");
 
+            // v1.32.0: as sugestões e as ordens de uma carreira não passam para outra
+            string raiz = Path.Combine(Path.GetTempPath(), "treino-painel-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(raiz);
+            string ordens = Path.Combine(raiz, "diretor-accoes.txt");
+            File.WriteAllText(ordens, "A");
+            Ver(Carreira.TrocarPainel(raiz, "1-1") && !File.Exists(ordens) && File.Exists(Path.Combine(raiz, "carreiras", "sem-dono", "painel", "diretor-accoes.txt")), "painel sem dono fica guardado à parte");
+            File.WriteAllText(ordens, "B");
+            Ver(!Carreira.TrocarPainel(raiz, "1-1") && File.ReadAllText(ordens) == "B", "a mesma carreira não mexe no painel");
+            Ver(Carreira.TrocarPainel(raiz, "2-2") && !File.Exists(ordens), "outra carreira começa sem as ordens da anterior");
+            File.WriteAllText(ordens, "C");
+            Ver(Carreira.TrocarPainel(raiz, "1-1") && File.ReadAllText(ordens) == "B", "ao voltar, recupera o painel dela");
+            Ver(Carreira.TrocarPainel(raiz, "2-2") && File.ReadAllText(ordens) == "C", "e a outra também");
+            Directory.Delete(raiz, true);
+
             var bons = Enumerable.Repeat(10, 49).ToList();
             Ver(Leitura.Defeito("Ana", bons) == null, "leitura completa é aceite");
             Ver(Leitura.Defeito("?", bons) != null && Leitura.Defeito("Ana", new List<int>()) != null, "sem nome ou sem atributos é recusada");

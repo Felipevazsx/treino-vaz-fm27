@@ -27,6 +27,38 @@ internal static class Carreira
         ("mentoria-estado.txt", -1), ("afinacao.txt", -1), ("experiencias-estado.txt", -1), ("experiencias.txt", -1), ("relatorio-mensal.txt", -1),
     };
 
+    /// v1.32.0: o que os scripts escrevem para o painel. Os números dos jogadores são de um save: noutro podem ser de outra pessoa.
+    static readonly string[] Painel =
+    {
+        "sugestoes-topo.txt", "contratacoes.txt", "compras.txt", "propostas-minimos.txt",
+        "diretor.txt", "diretor-painel.txt", "diretor-aviso.txt", "diretor-estado.json", "diretor-accoes.txt",
+        "escalacao.txt", "escalacao-painel.txt", "escalacao-lugares.txt", "escalacao-datas.txt", "escalacao-habituais.txt", "escalacao-adversario.txt", "escalacao-vivo.txt",
+        "evolucao-painel.txt", "evolucao-prioridade.txt", "evolucao-habilidade.csv", "inscricao.txt", "inscricao-valor.txt", "adversario-lido.txt",
+    };
+
+    /// Os scripts escrevem sempre na pasta principal. Quando a carreira muda, guarda ali os ficheiros da anterior e traz os desta.
+    /// Sem dono conhecido vão para "sem-dono": não se adivinha. Devolve true se trocou (é preciso esquecer o que está em memória).
+    public static bool TrocarPainel(string raiz, string chave)
+    {
+        string dono = Path.Combine(raiz, "painel-dono.txt"), antes = File.Exists(dono) ? File.ReadAllText(dono).Trim() : "";
+        if (antes == chave) return false;
+        Mover(raiz, Path.Combine(raiz, "carreiras", antes == "" ? "sem-dono" : antes, "painel"));
+        Mover(Path.Combine(raiz, "carreiras", chave, "painel"), raiz);
+        File.WriteAllText(dono, chave);
+        return true;
+    }
+
+    static void Mover(string de, string para)
+    {
+        foreach (var nome in Painel)
+        {
+            string f = Path.Combine(de, nome);
+            if (!File.Exists(f)) continue;
+            Directory.CreateDirectory(para);
+            File.Move(f, Path.Combine(para, nome), true);
+        }
+    }
+
     public static string Pasta => Path.Combine(Plugin.Pasta, "carreiras", Aberta ? Chave : throw new InvalidOperationException("carreira por identificar"));
     public static string Arq(string nome) => Path.Combine(Pasta, nome);
 

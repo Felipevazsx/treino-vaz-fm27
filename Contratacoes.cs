@@ -21,6 +21,8 @@ internal static class Contratacoes
     public static readonly List<Sugestao> Topo = new();
     public static string TopoData = "", TopoVerba = "";
 
+    public static void Esquecer() { Topo.Clear(); TopoData = TopoVerba = ""; }
+
     public static void LerTopo()
     {
         try

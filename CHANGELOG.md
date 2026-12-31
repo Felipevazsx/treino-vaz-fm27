@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.32.0 (31/12/2026)
+
+**Carreira nova com a tática vazia e painel separado por carreira.** Numa carreira nova o onze está vazio e o plugin só contava lugares com jogador: lia zero lugares e dizia que não conseguia ler a tática. Passa a contar um lugar vazio desde que o jogo diga a posição, e a mensagem explica o que fazer se não disser. As sugestões, os mínimos de propostas e as ordens de venda passavam de uma carreira para a outra; agora cada uma tem os seus, guardados e trazidos de volta ao mudar de save. Testado fora do jogo, falta provar no jogo.
+
 ## 1.31.0 (26/12/2026)
 
 **Ciclo de treino e conta do onze mais rápidos.** Medido ao vivo: um ciclo levava cerca de 80 s, 40 deles em conversas feitas uma a uma e 25 a ler as equipas e a gravar as semanas em fila. A equipa seguinte passa a ser lida enquanto o calendário abre, a verificação lê duas equipas ao mesmo tempo e as conversas perdem as pausas mortas, com as mesmas garantias. Leitura antecipada incompleta é relida como antes, e uma conversa que não abra é tentada outra vez. A conta do onze com o save já lido desceu de 2,8 para 1,7 s, com resultado igual em todos os ficheiros. O ganho do ciclo ainda está por medir no jogo; cada fase passa a escrever o seu tempo no registo.

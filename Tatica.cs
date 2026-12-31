@@ -57,13 +57,14 @@ internal static class Tatica
                 {
                     var pos = Pegar(v, Slot(e, true, k) + ".T.PositionFromTeamSelectionIndex");
                     long? pessoa = RefCampo(Campo(pos, CampoJogadorNoLugar), CampoIdPessoa);
-                    if (!pessoa.HasValue) continue;
+                    long onde = Numero(Campo(pos, CampoPosicao)) ?? 0;
+                    if (!pessoa.HasValue && SoLugar(onde) == 0) continue;      // v1.32.0: um lugar sem jogador conta, desde que o jogo diga a posição
                     var posOut = Pegar(v, Slot(e, false, k) + ".T.PositionFromTeamSelectionIndex");
                     lista.Add(new Lugar
                     {
                         Indice = k,
-                        PessoaId = pessoa.Value,
-                        Posicao = Numero(Campo(pos, CampoPosicao)) ?? 0,
+                        PessoaId = Math.Max(pessoa ?? 0, 0),
+                        Posicao = onde,
                         PosicaoSemBola = Numero(Campo(posOut, CampoPosicao)) ?? 0,
                         FuncaoComBola = Escolhida(Pegar(v, Slot(e, true, k) + ".T.AvailableRolesDropdown")),
                         FuncaoSemBola = Escolhida(Pegar(v, Slot(e, false, k) + ".T.AvailableRolesDropdown")),
@@ -115,12 +116,15 @@ internal static class Tatica
         }, 2.5f);
     }
 
+    /// v1.32.0: lugares do onze (0 a 10) que a última `Selecao` leu sem ninguém. Separa "a tática está vazia" de "a leitura falhou".
+    public static int Vazios { get; private set; }
+
     /// Quem está em cada lugar da convocatória (0 a 10 = onze, 11 em diante = banco). Leve: não lê funções. Lugares vazios não vêm.
     public static void Selecao(Equipe eq, int quantos, Action<TypedValue, List<(int Indice, long Id, long Posicao, TypedValue Pessoa)>> pronto)
         => Referencia(eq, tatica =>
         {
             var lista = new List<(int, long, long, TypedValue)>();
-            if (tatica == null) { pronto(null, lista); return; }
+            if (tatica == null) { Vazios = 0; pronto(null, lista); return; }
             string e = NovoEscopo();
             for (int k = 0; k < quantos; k++)
             {
@@ -131,12 +135,15 @@ internal static class Tatica
             }
             LerTodos(Enumerable.Range(0, quantos).Select(k => Slot(e, true, k) + ".T.PositionFromTeamSelectionIndex").ToList(), v =>
             {
+                int vazios = 0;
                 for (int k = 0; k < quantos; k++)
                 {
                     var pos = Pegar(v, Slot(e, true, k) + ".T.PositionFromTeamSelectionIndex");
                     var pessoa = Campo(pos, CampoJogadorNoLugar);
                     if (RefCampo(pessoa, CampoIdPessoa) is long id && id > 0) lista.Add((k, id, Numero(Campo(pos, CampoPosicao)) ?? 0, TypedValue.CreateCopyFrom(pessoa)));
+                    else if (k < 11 && SoLugar(Numero(Campo(pos, CampoPosicao)) ?? 0) != 0) vazios++;
                 }
+                Vazios = vazios;
                 pronto(tatica, lista);
             }, 2f);
         });

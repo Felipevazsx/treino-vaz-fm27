@@ -20,6 +20,7 @@ internal static class Escalacao
     public static string Jogo = "", Data = "", Jovens = "", DataSave = "", Frase = "";      // Data = dia do jogo a que a sugestão se refere; DataSave = dia do save usado
     public static long SaveLido;     // hora do save de onde saiu a sugestão (ms desde 1970, UTC)
     public static bool ACalcular;
+    public static void Esquecer() { Lista.Clear(); Jogo = Data = Jovens = DataSave = Frase = ""; SaveLido = 0; }
 
     /// O calendário do último save tem jogo nosso neste dia (dd/MM/yyyy)?
     public static bool HaJogo(string dia)
@@ -58,7 +59,7 @@ internal static class Escalacao
         ACalcular = true; float t0 = UnityEngine.Time.unscaledTime, t1 = 0, t2 = 0;
         GravarLugares((ok, _) =>
         {
-            if (!ok || Contratacoes.ARodar) { ACalcular = false; fim("Onze: não consegui ler a tática do jogo. Abre a tática e clica outra vez."); return; }
+            if (!ok || Contratacoes.ARodar) { ACalcular = false; fim("Onze: não consegui ler os 11 lugares da tática. Abre a tática; se o onze estiver vazio, usa a Escolha Rápida uma vez. Depois clica outra vez."); return; }
             // v1.19.0: antes da conta, o estado de hoje lido do jogo. Sem ele, a conta usa só o save (e a trava da data decide).
             t1 = UnityEngine.Time.unscaledTime;
             Vivo.Gravar(vivo =>
@@ -179,7 +180,7 @@ internal static class Escalacao
                         foreach (var x in sel) pessoas[x.Id] = x.Pessoa;
                         var agora = sel.ToDictionary(x => x.Indice, x => x.Id);
                         Plugin.Log.LogInfo("[Treino] onze antes: " + string.Join(", ", sel.Select(x => $"{x.Indice}={x.Id}@{x.Posicao}")));
-                        if (tatica == null || agora.Count < LugaresRegra.Minimo) { fim("Onze: não consegui ler os 11 lugares da tática, não mexi na equipa. Abre o ecrã da tática e tenta outra vez."); return; }
+                        if (tatica == null || agora.Count + Tatica.Vazios < LugaresRegra.Minimo) { fim("Onze: não consegui ler os 11 lugares da tática, não mexi na equipa. Abre o ecrã da tática e tenta outra vez."); return; }
                         // v1.28.0: lugar vazio = 0 (quem lá estava saiu do clube); a posição dele vem da última leitura completa
                         var posicoes = sel.ToDictionary(x => x.Indice, x => x.Posicao);
                         foreach (var (i, com, _) in LugaresRegra.DoFicheiro(Path.Combine(Plugin.Pasta, "escalacao-lugares.txt"))) posicoes.TryAdd(i, com);
@@ -210,7 +211,7 @@ internal static class Escalacao
                             var novo = s2.ToDictionary(x => x.Indice, x => x.Id);
                             int certos = Enumerable.Range(0, 11).Count(i => novo.TryGetValue(i, out var q) && q == onze[i].Id);
                             if (certos < 11 && vez < 2) { Conferir(vez + 1); return; }
-                            if (novo.Count < LugaresRegra.Minimo) { fim("Onze: não consegui reler a tática. " + Feitas()); return; }
+                            if (novo.Count + Tatica.Vazios < LugaresRegra.Minimo) { fim("Onze: não consegui reler a tática. " + Feitas()); return; }
                             Plugin.Log.LogInfo($"[Treino] onze seguido: {pedidos} trocas, {certos} de 11 lugares certos");
                             LugaresRegra.Cheio(novo); agora = novo; enviadas = pedidos; Lugar_(0);
                         }));

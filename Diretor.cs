@@ -15,6 +15,8 @@ internal static class Diretor
     public static readonly List<string> Linhas = new();
     const int Largura = 150;        // letras que cabem numa linha do painel
 
+    public static void Esquecer() { Linhas.Clear(); Data = null; Aviso = ""; }
+
     public static void Ler()
     {
         try

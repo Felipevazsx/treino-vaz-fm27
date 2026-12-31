@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.31.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.32.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -274,6 +274,16 @@ public class Painel : MonoBehaviour
             if (Carreira.Ver(chave, hoje, out bool pronta))
             {
                 Plugin.CarregarCarreira(hoje);
+                try
+                {
+                    if (Carreira.TrocarPainel(Plugin.Pasta, Carreira.Chave))
+                    {
+                        Escalacao.Esquecer(); Contratacoes.Esquecer(); Diretor.Esquecer(); diaEscalado = "";
+                        Escalacao.Ler(); Contratacoes.LerTopo(); Diretor.Ler();
+                        Plugin.Log.LogInfo("[Treino] painel trocado para a carreira " + Carreira.Chave);
+                    }
+                }
+                catch (Exception e) { Plugin.Log.LogWarning("[Treino] painel da carreira: " + e.Message); }
                 ultimoCiclo = 0; semanaPendente = false; ultimaDataVista = 0; simulou = false;
                 try { if (File.Exists(ArqAuto)) { var c = File.ReadAllText(ArqAuto).Trim().Split(';'); int.TryParse(c[0], out ultimoCiclo); semanaPendente = c.Length > 1 && c[1] == "1"; } } catch { }
             }
