@@ -44,4 +44,11 @@ with tempfile.TemporaryDirectory() as t:
     f = Path(t)/'v.txt'; f.write_text('15/01/2028\n1\t96\t99\t0\t?\t0\t0\t275\t1\n2\t96\t99\t0\t?\t0\t0\t?\t0\n', encoding='utf-8')
     v = E.ler_vivo(f)[1]; assert v[1][6:] == (275, True, False) and v[2][6:] == (None, False, False)
     f.write_text('01/02/2026\n1\t99\t53\t0\t?\t0\t0\t165\t0\t1\n', encoding='utf-8'); assert E.ler_vivo(f)[1][1][8] is True
+# v1.35.3: a regra dos jovens não pode afundar um posto nem mexer na baliza (Longo, 47 pontos abaixo do Hugo, contra o SAN em 08/02/2026)
+_fam = E.C.fam; E.C.fam = lambda p, posto: 20 if posto in p else 1
+val = [[132, 85, 0, 0, 0], [0, 0, 120, 108, 95]]; ch = [('GK',), ('DC',)]; quem = [('GK',), ('GK',), ('DC',), ('DC',), ('DC',)]; liv = [0, 2]
+cabe = lambda j, tipo: E.jovem_cabe(j, val, liv, ch, quem, tipo)
+assert not cabe(1, 'MÉDIO') and not cabe(1, 'FÁCIL')          # guarda-redes suplente nunca
+assert cabe(3, 'MÉDIO') and not cabe(4, 'MÉDIO') and cabe(4, 'FÁCIL') and cabe(2, 'MÉDIO')
+E.C.fam = _fam
 print('escalar.py: tudo certo')

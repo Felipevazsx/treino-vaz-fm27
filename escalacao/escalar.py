@@ -268,6 +268,15 @@ def fora(p, d):
     if cond(p, d) < COND_MIN: return f'cansado (condição {cond(p, d):.0f}%' + (' prevista)' if faltam(d) else ')')
 
 
+def perda(i, j, val, livre):
+    """Pontos de nível que o posto i perde com o jogador j em vez do melhor onze."""
+    return val[i][livre[i]]-val[i][j]
+
+
+def jovem_cabe(j, val, livre, chaves, E, tipo):
+    return j in livre or any(chaves[i][0] != 'GK' and C.fam(E[j], chaves[i][0]) >= 10 and perda(i, j, val, livre) <= V.REGRAS[tipo][2] for i in range(len(chaves)))
+
+
 def escolher(d):
     from desktop_ideal_squad import assign
     chaves = C.postos(d['tatica']); L = [C.Posto(c, d['todos']) for c in chaves]
@@ -287,13 +296,15 @@ def escolher(d):
     W = [C.PESO[C.setor(c[0], c[2])] for c in chaves]; forca = lambda r: sum(w*val[i][j] for i, (w, j) in enumerate(zip(W, r))); custo = lambda r: max(0, forca(livre)-forca(r))
     tipo, eles = V.adversario(d.get('rivais') or [], sum(E[j].ability.current for j in livre)/11, d['adversario'][1], d.get('clube_adv')) if d.get('adversario') else ('FORTE', None)
     J = [j for j, p in enumerate(E) if jovem(p) and p.ability.potential]
-    J = sorted(J, key=lambda j: -max(l[j] for l in val))[:9]
-    if tipo != 'FORTE' and sum(j in J for j in livre) < JOVENS and len(J) >= JOVENS:
+    # v1.35.3: só conta para a regra dos jovens quem cabe sem afundar um posto. A baliza fica de fora: contra o SAN (08/02/2026) pôs o Longo, 47 pontos abaixo do Hugo
+    J = [j for j in J if jovem_cabe(j, val, livre, chaves, E, tipo)]
+    J = sorted(J, key=lambda j: -max(l[j] for l in val))[:9]; n_jovens = min(JOVENS, len(J))
+    if tipo != 'FORTE' and sum(j in J for j in livre) < n_jovens:
         # entre os trios, conta um pouco o potencial: 1 ponto de nível por 10 de potencial
         opc = []
-        for tri in itertools.combinations(J, JOVENS):
+        for tri in itertools.combinations(J, n_jovens):
             v, r = resolve(tri)
-            if all(j in r for j in tri): opc.append((v+.1*sum(E[j].ability.potential for j in tri), v, r))
+            if all(j in r for j in tri) and all(j in livre or perda(i, j, val, livre) <= V.REGRAS[tipo][2] for i, j in enumerate(r) if j in tri): opc.append((v+.1*sum(E[j].ability.potential for j in tri), v, r))
         if opc: _, total, onze = max(opc, key=lambda o: o[0])
     # minutos para quem precisa de crescer: nunca quem volta de lesão a sério nem num posto que não é o dele
     pl = d.get('planos', {}); cand = {j: pl[p.uid]['prio'] for j, p in enumerate(E) if p.uid in pl and d['recente'].get(p.uid, (0, 0))[1] < 2}

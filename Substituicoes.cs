@@ -29,7 +29,10 @@ internal static class Substituicoes
     static readonly Dictionary<long, int> inicial = new();
     static Dictionary<long, (string Nome, double[] Niveis)> tabela = new(); static System.DateTime tabelaDe;
 
-    static void Esquecer() { avisados.Clear(); inicial.Clear(); pedidos.Clear(); }
+    static float lesaoDesde;      // desde quando o painel está aberto por causa de uma lesão
+    const float EsperaLesao = 8f;
+
+    static void Esquecer() { avisados.Clear(); lesaoDesde = 0; inicial.Clear(); pedidos.Clear(); }
 
     /// Chamado a cada quadro. Fora da partida custa uma conta por 5 segundos.
     public static void Ver(Func<bool> emPartida, Action<string, string, float> avisar)
@@ -124,6 +127,14 @@ internal static class Substituicoes
                     var (fazer, _) = SubstituicaoRegra.Separar(l, onze.Count, restamJogo, paramJogo, janela, nos - eles, Valor);
                     if (Sozinho && fazer.Count > 0 && tatica != null && fazer.All(x => pessoas.ContainsKey(x.Entra.Id)))
                     {
+                        // numa lesão é o jogo que abre o painel: dou 8 segundos ao treinador e, se ele não mexer, troco só o lesionado
+                        var feridos = fazer.Where(x => x.Sai.Lesao).ToList();
+                        if (feridos.Count > 0 && Partida.AbertaSemMexer())
+                        {
+                            if (lesaoDesde <= 0) lesaoDesde = Time.unscaledTime;
+                            if (Time.unscaledTime - lesaoDesde >= EsperaLesao) { lesaoDesde = 0; Trocar(tatica, feridos, l.Except(feridos).ToList(), onze, pessoas, minuto, avisar, true); fim(); return; }
+                        }
+                        else lesaoDesde = 0;
                         // com a tática aberta avisa uma vez e volta a tentar na leitura seguinte, em vez de perder a janela
                         if (Partida.TaticaAberta()) { avisados.Remove(chave); if (!avisados.Add("ocupada " + chave)) { fim(); return; } }
                         else { Trocar(tatica, fazer, l.Except(fazer).ToList(), onze, pessoas, minuto, avisar); fim(); return; }
@@ -137,7 +148,7 @@ internal static class Substituicoes
     }
 
     /// Faz o mesmo que o treinador no ecrã: abre a tática da partida, escolhe quem entra, relê os 11 lugares e só confirma se estiverem certos. Senão cancela tudo.
-    static void Trocar(TypedValue tatica, List<SubstituicaoRegra.Troca> l, List<SubstituicaoRegra.Troca> soAvisar, List<SubstituicaoRegra.Titular> onze, Dictionary<long, TypedValue> pessoas, int minuto, Action<string, string, float> avisar)
+    static void Trocar(TypedValue tatica, List<SubstituicaoRegra.Troca> l, List<SubstituicaoRegra.Troca> soAvisar, List<SubstituicaoRegra.Titular> onze, Dictionary<long, TypedValue> pessoas, int minuto, Action<string, string, float> avisar, bool jaAberta = false)
     {
         aTrocar = true; trocarAte = Time.unscaledTime + 30f; bool aberta = false;
         string Linhas_(IEnumerable<SubstituicaoRegra.Troca> x) => string.Join("\n", x.Select(t => SubstituicaoRegra.Texto(new[] { t })));
@@ -153,7 +164,7 @@ internal static class Substituicoes
         var quer = SubstituicaoRegra.Esperado(antes, l); var jaTrocados = onze.Where(x => x.Entrou > 0).Select(x => x.Lugar).ToHashSet();
         Passo(() =>
         {
-            Escalacao.Enviar(tatica, EvAbrir, null); aberta = true;
+            if (!jaAberta) Escalacao.Enviar(tatica, EvAbrir, null); aberta = true;
             Depois(0.4f, () => Passo(() => Tatica.SelecaoDe(tatica, 11, (_, s) => Passo(() =>
             {
                 var lido = Onze(s);

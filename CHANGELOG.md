@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.35.3 (31/12/2026)
+
+**Lesões com a tática aberta e limite na regra dos jovens.** As trocas automáticas ficaram provadas em jogo com a 1.35.2 (COR 3-0 SAN, 08/02/2026): duas ao intervalo e duas aos 80', confirmadas e cumpridas. Quando alguém se lesiona é o próprio jogo que abre a tática, e o plugin ficava à espera do treinador: agora dá-lhe 8 segundos e, se ninguém mexer, troca só o lesionado (por provar em jogo). A regra dos três jovens deixa de escolher quem afunda o posto e nunca mexe na baliza: tinha posto o guarda-redes suplente, 47 pontos abaixo do titular.
+
 ## 1.35.2 (31/12/2026)
 
 **A troca automática ficava feita e era cancelada.** Contra o FLA (01/02/2026) o plugin pôs os dois jogadores certos e cancelou logo a seguir: o jogo não diz quem está num lugar onde houve troca, e a releitura tomava isso por falha. Agora só esses lugares podem vir vazios; os outros têm de bater certo e quem sai não pode lá estar. O onze de partida vem da própria partida, para a segunda ronda também funcionar. Confirmar e cancelar passam a ser feitos pelo painel do jogo, que deixava de fechar. Também deixa de convocar quem está emprestado pelo adversário e não o pode defrontar (Allan). A confirmação automática continua por provar em jogo.

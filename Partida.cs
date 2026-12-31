@@ -42,6 +42,13 @@ internal static class Partida
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] tática da partida: " + e.Message); return true; }
     }
 
+    /// v1.35.3: o painel está aberto e ninguém mexeu em nada. É assim que o jogo o deixa quando alguém se lesiona (Matheuzinho, 08/02/2026).
+    public static bool AbertaSemMexer()
+    {
+        try { var u = Achar<FM.Match.FMMatchUIComponent>(); return u != null && u.IsInTacticalChanges() && !u.m_hasPendingTacticChanges && !u.m_hasPendingTweaks; }
+        catch { return false; }
+    }
+
     /// v1.35.2: carrega em "Confirmar Alterações" ou em "Cancelar" por nós. É o ecrã que fecha o painel e avisa o motor, como na troca à mão (25/01/2026).
     public static void FecharTatica(bool confirmar)
     {
