@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.36.1 (01/01/2027)
+
+**O script dos empréstimos faltava na cópia pública.** emprestimos.py e o teste dele não estavam na lista de ficheiros a publicar e o relatório do diretor não corria a partir do repositório. O envio passa a parar se algum script ficar de fora. O plugin é o mesmo da 1.36.0.
+
 ## 1.36.0 (01/01/2027)
 
 **Semana do Sub-20 para crescer e empréstimos só para onde o jogador joga.** Medido entre dois saves com 3.516 jovens de clubes com minutos gravados: quem joga 60% ou mais sobe cerca de três a cinco vezes mais por mês; abaixo de 15% dos minutos não se nota. A Dupla intensidade não mostrou ganho em 5.464 medições, por isso o plugin continua a ouvir o fisio. Na tabela oficial, as sessões táticas não treinam atributos: o Sub-20 passa a ter uma por semana e o resto é desenvolvimento e bola; a equipa principal troca parte delas quando todas as áreas táticas estão em 60 ou mais. O diretor passa a emprestar quem tem 19 a 23 anos, potencial para o nosso nível e não joga, antes de pensar em vender, e o plugin só aceita clubes onde é provável que jogue (em 641 emprestados, jogaram 83% dos melhores da posição e 15% dos que tinham três à frente). O painel mostra como estão os emprestados e quais não jogam. As metas de minutos subiram para 35, 45 e 60%. Por provar no jogo: o número do clube que propõe e a semana nova do Sub-20.
