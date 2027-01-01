@@ -10,7 +10,7 @@ FACIL, FORTE = -4, 4   # adversário (média dos 11 melhores, já com o campo) m
 REGRAS = {'FORTE': (0, 0, 0), 'MÉDIO': (2, .06, 15), 'FÁCIL': (4, .15, 25)}
 IDADE_MAX, FALTA_MIN = 24, 8
 MARGEM = 15            # o potencial tem de chegar pelo menos a isto abaixo dos nossos 11 melhores: os outros nunca vão jogar aqui
-META = ((18, .15), (21, .30), (24, .45))      # parte dos minutos do jogador mais usado que cada idade precisa
+META = ((18, .35), (21, .45), (24, .60))      # parte dos minutos do mais usado que cada idade precisa; medido em 01/01/2027: abaixo de 15% não se nota, de 35% para cima rende (ver diretor/emprestimos.py)
 AVISOS = []            # o que não se conseguiu ler; o escalar.py escreve-os no relatório
 DIAS_PARADO = 90       # sem subir durante isto = o plano não está a render
 
@@ -122,7 +122,7 @@ def destino(x, custos):
     if not custos: return 'sem lugar na tática: só cresce emprestado' if p.age >= 19 else 'continua nas camadas jovens, sem lugar na tática'
     if any(cabe(c, 'MÉDIO') for c in custos): return 'onze contra fáceis e médios'
     if any(cabe(c, 'FÁCIL') for c in custos): return 'onze contra fáceis, banco no resto'
-    return 'banco e camadas jovens' if p.age <= 18 else 'longe do onze: emprestar'
+    return 'banco e camadas jovens' if p.age <= 18 else 'longe do onze, fica como reserva da posição ou à espera das ordens do diretor'
 
 
 def texto(planos_, custos, calendario):

@@ -18,7 +18,7 @@ internal static class Propostas
     const uint Aceitar = 1832014419u, Rejeitar = 929649002u;
     const uint CTipo = 825307168u, CClubeNosso = 1668052322u, CNumero = 1768842360u, CId = 1685218662u, CValores = 1903577653u, CNome = 1886680684u, CTexto = 1903577654u;
     const string Raiz = "Human.Club.TransferActivity.";
-    static readonly string[] DaProposta = { "ActiveTransferDirection", "OfferRequiresResponse", "CanAcceptOffer", "CanRejectCancelWithdrawOffer", "TotalTransferCost", "TransferActivityTableFeeString1", "TransferOfferTypeString", "TransferFeesTooltipList", "TransferClausesTooltipList", "LoanFutureFeesTooltipList", "LoanToBuyFeesTooltipList", "SellingClub", "BuyingClub.Name" };
+    static readonly string[] DaProposta = { "ActiveTransferDirection", "BuyingClub", "OfferRequiresResponse", "CanAcceptOffer", "CanRejectCancelWithdrawOffer", "TotalTransferCost", "TransferActivityTableFeeString1", "TransferOfferTypeString", "TransferFeesTooltipList", "TransferClausesTooltipList", "LoanFutureFeesTooltipList", "LoanToBuyFeesTooltipList", "SellingClub", "BuyingClub.Name" };
     static readonly string[] DaPessoa = { "Name", "TransferValueRange", "ContextContractWeeklyWage" };
     static readonly HashSet<long> vistas = new();      // cada proposta é decidida uma vez por sessão
     static float ate;                                   // com prazo: se uma leitura falhar a meio, não fica preso
@@ -38,6 +38,15 @@ internal static class Propostas
             foreach (var l in t) { var c = l.Split('\t'); if (c.Length > 2 && long.TryParse(c[0], out var id) && int.TryParse(c[1], out var p)) r[id] = (Math.Max(p, 50), c[2] == "1"); }
         });
         return lido ? r : null;
+    }
+
+    /// null = não há lista ou não é deste clube: aceita-se como antes, sem filtro.
+    static Dictionary<long, HashSet<long>> OndeJoga(long nosso)
+    {
+        Dictionary<long, HashSet<long>> r = null; bool havia = false;
+        Falhas.LerMemoria("clubes para emprestar", Path.Combine(Plugin.Pasta, "emprestimos-clubes.txt"), t => { var l = t.ToList(); havia = l.Count > 0; r = PropostaRegra.ClubesOndeJoga(l, nosso); });
+        if (havia && r == null) Falhas.Registar("clubes para emprestar", "a lista é de outro clube; aceito sem ver se ele joga lá", false);
+        return r;
     }
 
     static List<(string, string)> Pares(TypedValue l) => Linhas(l).Select(x => (Texto(Campo(x, CNome)) ?? "?", Texto(Campo(x, CTexto)) ?? "")).ToList();
@@ -84,6 +93,11 @@ internal static class Propostas
                         };
                         d.ComOpcaoDeCompra = Linhas(O("LoanFutureFeesTooltipList")).Count + Linhas(O("LoanToBuyFeesTooltipList")).Count > 0;
                         if (RefCampo(props[k].Ref, 1348825715u) is long quem && minimos.TryGetValue(quem, out var m)) { d.Minimo = m.Pct; d.PodeEmprestar = m.Emprestar; }
+                        if (d.PodeEmprestar && d.Tipo.StartsWith("Empréstimo") && RefCampo(props[k].Ref, 1348825715u) is long jog)
+                        {
+                            d.JogaLa = PropostaRegra.JogaNo(OndeJoga(nosso.Value), jog, RefCampo(O("BuyingClub"), CId));
+                            Plugin.Log.LogInfo($"[Treino] empréstimo de {d.Jogador}: clube {RefCampo(O("BuyingClub"), CId)}, joga lá = {(d.JogaLa is bool jl ? jl ? "sim" : "não" : "não se sabe")}");
+                        }
                         var (dec, porque) = PropostaRegra.Decidir(d);
                         string clube = LimparNome(Texto(O("BuyingClub.Name")) ?? "?"), txt = $"{d.Jogador} para {clube}: {porque}";
                         Plugin.Log.LogInfo($"[Treino] proposta {props[k].Num}{(soVer ? " (só ver)" : "")}: {dec} - {txt}");

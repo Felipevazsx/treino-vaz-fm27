@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.36.0 (01/01/2027)
+
+**Semana do Sub-20 para crescer e empréstimos só para onde o jogador joga.** Medido entre dois saves com 3.516 jovens de clubes com minutos gravados: quem joga 60% ou mais sobe cerca de três a cinco vezes mais por mês; abaixo de 15% dos minutos não se nota. A Dupla intensidade não mostrou ganho em 5.464 medições, por isso o plugin continua a ouvir o fisio. Na tabela oficial, as sessões táticas não treinam atributos: o Sub-20 passa a ter uma por semana e o resto é desenvolvimento e bola; a equipa principal troca parte delas quando todas as áreas táticas estão em 60 ou mais. O diretor passa a emprestar quem tem 19 a 23 anos, potencial para o nosso nível e não joga, antes de pensar em vender, e o plugin só aceita clubes onde é provável que jogue (em 641 emprestados, jogaram 83% dos melhores da posição e 15% dos que tinham três à frente). O painel mostra como estão os emprestados e quais não jogam. As metas de minutos subiram para 35, 45 e 60%. Por provar no jogo: o número do clube que propõe e a semana nova do Sub-20.
+
 ## 1.35.6 (01/01/2027)
 
 **O diretor parava e os erros que devolviam nada ou zero passam a ver-se.** No save de 17/03/2026 o leitor encontrou a tabela dos clubes no sítio errado: 47.293 de 47.294 vieram sem reputação e o relatório do diretor parava, só com uma linha no log. Agora recomeça a procura e, se mesmo assim faltar, avisa. Revistos os catch que devolviam null, 0, false ou lista vazia: os perigosos passam por Falhas.cs, os outros têm o motivo escrito e um teste trava os novos. O histórico de evolução deixa de ser apagado depois de uma leitura falhada; sem ligar jogadores a fichas o diretor pára em vez de escrever preços mínimos vazios; se não se sabe se há jogo, o treino espera um minuto. Os avisos dos scripts chegam ao painel. Corrige o alarme falso de escalacao-aquecer.txt da 1.35.5. Provado com dois saves reais; por provar no jogo.

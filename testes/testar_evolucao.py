@@ -32,7 +32,7 @@ eu = [J(i, 140, 141, 28) for i in range(11)]; a, b, c, e, g = J(20, 120, 160), J
 d = dict(hoje=datetime.date(2028, 1, 22), clube=1, meus=eu+[a, b, c, g], cedidos=[e], ficha={21: 121}, minutos={0: (2000, 22), 21: (0, 0)}, minutos_fora={20: 2000, 23: 900}, curva={20: .83})
 p = V.planos(d, {}, {121: 'VENDER'})
 assert set(p) == {20, 21, 23}                                                # fora: veteranos, quem não tem potencial, quem é de outro clube
-assert p[20]['prio'] == 0 and p[20]['meta'] == 600                           # 2000 min no B já chegam
+assert p[20]['prio'] == 0 and p[20]['meta'] == 900                           # 45% do mais usado; 2000 min no B já chegam
 assert p[21]['prio'] == 0 and p[23]['emprestado'] and p[23]['prio'] == 0
 d['minutos_fora'] = {}; p1 = V.planos(d, {}, {})[20]['prio']; assert p1 > 0
 h = {20: [(datetime.date(2027, 9, 1), 120)]}; assert V.planos(d, h, {})[20]['prio'] > p1 and V.planos(d, h, {})[20]['subiu'] == 0       # parado há mais de 90 dias

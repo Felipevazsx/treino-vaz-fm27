@@ -352,38 +352,35 @@ internal static class Semana
         int TerceiroTurno(int trabalho) => carga == 2 ? trabalho : carga == 1 ? Recup(Descanso) : Descanso;
 
         p.Dias = new int[7][];
-        int livres = 0;
+        int livres = 0, vesperas = 0;
+        // v1.36.0: as sessões táticas não treinam atributos. Com todas as áreas em 60 ou mais, parte delas passa a desenvolvimento e bola
+        bool crescer = p.Areas.Count(a => a.Geral >= 0) == 8 && p.Areas.Min(a => a.Geral) >= SemanaRegra.TaticaChega;
+        p.Ajustes.Add(jovens ? "Sub-20: semana para crescer, só uma sessão tática" : crescer ? $"todas as áreas táticas em {SemanaRegra.TaticaChega} ou mais → mais sessões de evolução" : $"há área tática abaixo de {SemanaRegra.TaticaChega} → semana com mais tática");
         for (int d = 0; d < 7; d++)
         {
             var dia = p.Segunda.AddDays(d);
             if (p.Jogos.Contains(dia)) { p.Dias[d] = new[] { Jogo, Jogo, Jogo }; continue; }
             int? ate = p.Jogos.Where(j => j > dia).Select(j => j.DayNumber - dia.DayNumber).Cast<int?>().Min();
             int? desde = p.Jogos.Where(j => j < dia).Select(j => dia.DayNumber - j.DayNumber).Cast<int?>().Min();
-            if (desde == 1 && ate == 1)
-                // entre dois jogos seguidos: recuperar, mas preparar o próximo
-                p.Dias[d] = new[] { Recup(Descanso), Prep(), Recup(Descanso) };
-            else if (desde == 1)
+            bool livre = desde != 1 && ate is not (1 or 2);
+            if (livre) livres++;
+            bool fisico = livre && fisicos == 0 && carga == 2 && cond >= 92 && (ate == null || ate >= 4);      // 1 físico leve por semana
+            var molde = SemanaRegra.Dia(jovens, crescer, desde, ate, livres, coesao && coesoes < (jovens ? 1 : 2), adversario, vesperas == 0, fisico, carga);
+            if (desde != 1 && ate == 1) vesperas++;
+            p.Dias[d] = new int[3];
+            for (int k = 0; k < 3; k++)
             {
-                // pós-jogo: recuperação + coesão (moral +3) ou tática leve; S3 recupera quem jogou
-                int s2 = coesao && coesoes < 2 ? Coesao : Tat(Desenvolvimento);
-                if (s2 == Coesao) coesoes++;
-                p.Dias[d] = new[] { Recup(Descanso), s2, carga == 0 ? Descanso : Recup(Descanso) };
-            }
-            else if (ate == 1)
-                // véspera: preparação para o adversário + tática da área mais fraca + recuperação
-                p.Dias[d] = new[] { Prep(), Tat(Desenvolvimento), Recup(Descanso) };
-            else if (ate == 2)
-                // 2 dias antes: preparação (só se o conhecimento do adversário é fraco) + tática + desenvolvimento
-                p.Dias[d] = new[] { adversario ? Prep() : Tat(Desenvolvimento), Tat(Desenvolvimento), TerceiroTurno(Dev()) };
-            else
-            {
-                // dia livre: tática / evolução individual (alterna com trabalho de bola) / tática
-                livres++;
-                int s2 = livres % 2 == 1 ? Dev() : Bola();
-                int s3;
-                if (fisicos == 0 && carga == 2 && cond >= 92 && (ate == null || ate >= 4)) { fisicos++; s3 = CondicaoLeve; }   // 1 físico leve/semana: só ele treina os físicos
-                else s3 = TerceiroTurno(Tat(Dev()));
-                p.Dias[d] = new[] { Tat(Dev()), s2, s3 };
+                int id = molde[k] switch
+                {
+                    SemanaRegra.Turno.Recuperar => Recup(Descanso), SemanaRegra.Turno.Descansar => Descanso, SemanaRegra.Turno.Preparar => Prep(),
+                    SemanaRegra.Turno.Coesao => Coesao, SemanaRegra.Turno.Fisico => CondicaoLeve, SemanaRegra.Turno.Individual => Dev(),
+                    SemanaRegra.Turno.Bola => Bola(), _ => Tat(Desenvolvimento),
+                };
+                if (id == Coesao) coesoes++;
+                if (id == CondicaoLeve) fisicos++;
+                // 3.º turno dos dias sem jogo à volta: com o plantel cansado passa a recuperação ou descanso
+                if (k == 2 && desde != 1 && ate != 1 && id != CondicaoLeve && carga < 2) id = TerceiroTurno(id);
+                p.Dias[d][k] = id;
             }
         }
         // sem jogo na semana (pausa): nada muda — todos os dias livres

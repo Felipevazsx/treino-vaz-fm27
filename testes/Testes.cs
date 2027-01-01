@@ -133,6 +133,33 @@ namespace TreinoVaz
             promessa.ValorMin = null; Ver(Custo(promessa) == CompraRegra.Veredito.SemDados, "sem avaliação não diz que cabe");
             promessa.AcabaContrato = true; Ver(Custo(promessa) == CompraRegra.Veredito.Cabe, "em fim de contrato o preço baixo é a sério");
             PropostaRegra.Dados Pedido(string tipo, int minimo) => new() { Tipo = tipo, Minimo = minimo, PodeRejeitar = true, PodeAceitar = true, Taxa = "R$3,8M", TotalBruto = 38, ValorBruto = 40 };
+            // v1.36.0: empréstimos só para onde joga
+            {
+            PropostaRegra.Decisao Emp(bool? joga, bool pode = true) { var q = Pedido("Empréstimo", 200); q.PodeEmprestar = pode; q.JogaLa = joga; return PropostaRegra.Decidir(q).D; }
+            Ver(Emp(true) == PropostaRegra.Decisao.Aceitar && Emp(false) == PropostaRegra.Decisao.Rejeitar && Emp(null) == PropostaRegra.Decisao.Aceitar && Emp(true, false) == PropostaRegra.Decisao.Rejeitar, "empréstimo: aceite onde joga, recusado onde não joga, sem dados fica como antes");
+            var listaOnde = PropostaRegra.ClubesOndeJoga(new[] { "CLUBE\t50331823", "7\t11,12", "8\t" }, 50331823);
+            Ver(PropostaRegra.JogaNo(listaOnde, 7, 12) == true && PropostaRegra.JogaNo(listaOnde, 7, 13) == false && PropostaRegra.JogaNo(listaOnde, 8, 13) == false && PropostaRegra.JogaNo(listaOnde, 9, 12) == null && PropostaRegra.JogaNo(listaOnde, 7, null) == null, "lista de clubes onde joga");
+            Ver(PropostaRegra.ClubesOndeJoga(new[] { "CLUBE\t1", "7\t11" }, 50331823) == null, "lista de outro clube não se usa");
+            // v1.36.0: a semana. Jogos ao domingo e à quarta
+            int Conta(bool jovens, bool crescer, int[] jogos, params SemanaRegra.Turno[] que)
+            {
+                int n = 0, livres = 0, vesp = 0; bool fis = false;
+                for (int dia = 0; dia < 7; dia++)
+                {
+                    if (jogos.Contains(dia)) continue;
+                    int? de = jogos.Where(x => x < dia).Select(x => (int?)(dia - x)).Min(), at = jogos.Where(x => x > dia).Select(x => (int?)(x - dia)).Min();
+                    bool livre = de != 1 && at is not (1 or 2); if (livre) livres++;
+                    bool f = livre && !fis && (at == null || at >= 4); fis |= f;
+                    var m = SemanaRegra.Dia(jovens, crescer, de, at, livres, false, false, vesp == 0, f, 2); if (de != 1 && at == 1) vesp++;
+                    Ver(m.Length == 3, "três turnos por dia"); n += m.Count(que.Contains);
+                }
+                return n;
+            }
+            var cresce = new[] { SemanaRegra.Turno.Individual, SemanaRegra.Turno.Bola }; var soTatica = SemanaRegra.Turno.Tatica;
+            Ver(Conta(true, false, new[] { 2, 6 }, cresce) >= 8 && Conta(true, false, new[] { 2, 6 }, soTatica) == 1, "Sub-20 com dois jogos: pelo menos 8 sessões que fazem crescer e uma tática");
+            Ver(Conta(false, true, new[] { 6 }, cresce) > Conta(false, false, new[] { 6 }, cresce) && Conta(false, true, new[] { 6 }, soTatica) >= 5, "principal com a tática em dia: mais evolução sem largar a tática");
+            Ver(SemanaRegra.Dia(true, false, 1, 3, 0, false, false, true, false, 0)[2] == SemanaRegra.Turno.Descansar, "plantel cansado descansa no dia a seguir ao jogo");
+            }
             Ver(PropostaRegra.Decidir(Pedido("Informações", 60)).D == PropostaRegra.Decisao.Esperar, "pedido de informações por quem está para sair não é recusado");
             Ver(PropostaRegra.Decidir(Pedido("Informações", 150)).D == PropostaRegra.Decisao.Rejeitar && PropostaRegra.Decidir(Pedido("Informações", PropostaRegra.SemConta)).D == PropostaRegra.Decisao.Rejeitar, "pedido de informações por quem não está à venda é recusado");
             Ver(PropostaRegra.Decidir(Pedido("Transferência", 60)).D == PropostaRegra.Decisao.Aceitar && PropostaRegra.Decidir(Pedido("Transferência", 100)).D == PropostaRegra.Decisao.Rejeitar && PropostaRegra.Decidir(Pedido("Troca", 60)).D == PropostaRegra.Decisao.Rejeitar, "as outras propostas decidem-se como antes");
