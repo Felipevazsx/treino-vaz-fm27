@@ -18,5 +18,5 @@ internal static class Reverter
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] reverter: " + e.Message); }
     }
     public static string Alvo(Jogador j) { Carregar(); return mapa.TryGetValue(j.PessoaId, out var v) ? v : null; }
-    public static void Concluido() { if (mapa != null && mapa.Count > 0) { try { File.Move(Arq, Arq + ".feito", true); } catch { } mapa = new(); } }
+    public static void Concluido() { if (mapa != null && mapa.Count > 0) { Falhas.Tentar("arrumar reverter.txt (senão repõe outra vez)", () => File.Move(Arq, Arq + ".feito", true)); mapa = new(); } }
 }

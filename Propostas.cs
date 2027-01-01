@@ -29,11 +29,15 @@ internal static class Propostas
     public static void Pendentes(Action<long> pronto) => LerTodos(new[] { Raiz + "TransferOffersRequireResponseCountOut" }, v => pronto(Numero(Pegar(v, Raiz + "TransferOffersRequireResponseCountOut")) ?? 0));
 
     /// propostas-minimos.txt (semanal.py): ficha, % mínima do valor, 1 = pode ser emprestado.
+    /// null = o ficheiro existe mas não se leu: sem os mínimos não se responde a ninguém (podia vender quem não está à venda).
     static Dictionary<long, (int Pct, bool Emprestar)> Minimos()
     {
         var r = new Dictionary<long, (int, bool)>();
-        try { foreach (var l in File.ReadAllLines(Path.Combine(Plugin.Pasta, "propostas-minimos.txt"))) { var c = l.Split('\t'); if (c.Length > 2 && long.TryParse(c[0], out var id) && int.TryParse(c[1], out var p)) r[id] = (Math.Max(p, 50), c[2] == "1"); } } catch { }
-        return r;
+        bool lido = Falhas.LerMemoria("preços mínimos de venda", Path.Combine(Plugin.Pasta, "propostas-minimos.txt"), t =>
+        {
+            foreach (var l in t) { var c = l.Split('\t'); if (c.Length > 2 && long.TryParse(c[0], out var id) && int.TryParse(c[1], out var p)) r[id] = (Math.Max(p, 50), c[2] == "1"); }
+        });
+        return lido ? r : null;
     }
 
     static List<(string, string)> Pares(TypedValue l) => Linhas(l).Select(x => (Texto(Campo(x, CNome)) ?? "?", Texto(Campo(x, CTexto)) ?? "")).ToList();
@@ -42,7 +46,8 @@ internal static class Propostas
     public static void Tratar(bool soVer, Action<string> fim)
     {
         if (ACorrer) return;
-        ACorrer = true; var minimos = Minimos(); var notas = new List<string>();
+        var minimos = Minimos(); if (minimos == null) { fim(""); return; }
+        ACorrer = true; var notas = new List<string>();
         void Acabar() { ACorrer = false; fim(string.Join("  |  ", notas)); }
         string lista = Raiz + "TransferActivityPlayerListOut";
         LerTodos(new[] { lista }, v0 =>
@@ -114,5 +119,5 @@ internal static class Propostas
         });
     }
 
-    static void Anotar(string t) { try { File.AppendAllText(Registo, $"{System.DateTime.Now:dd/MM/yyyy HH:mm} {t}\n", new UTF8Encoding(false)); } catch { } }
+    static void Anotar(string t) => Falhas.Tentar("gravar o registo das propostas", () => File.AppendAllText(Registo, $"{System.DateTime.Now:dd/MM/yyyy HH:mm} {t}\n", new UTF8Encoding(false)));
 }

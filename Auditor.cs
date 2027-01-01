@@ -124,6 +124,7 @@ internal static class Auditor
 
     public static void Escrever(string titulo, bool comVerificacao)
     {
+        Alertas.AddRange(Falhas.ParaAuditoria());
         var l = new List<string> { $"===== AUDITORIA {titulo} — {DateTime.Now:yyyy-MM-dd HH:mm}" };
         int graves = Alertas.Count(a => a.StartsWith("[GRAVE]")), atencao = Alertas.Count(a => a.StartsWith("[ATENÇÃO]"));
         l.Add($"Resumo: {Fichas.Count(f => !f.StartsWith("###"))} jogadores auditados; {graves} graves, {atencao} de atenção, {Alertas.Count - graves - atencao} informativos.");

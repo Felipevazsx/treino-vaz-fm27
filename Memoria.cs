@@ -23,29 +23,23 @@ internal static class Memoria
     static void Carregar()
     {
         if (carregado) return; carregado = true;
-        try
+        Falhas.LerMemoria("memória dos focos", Arq, t =>
         {
-            if (!File.Exists(Arq)) return;
-            foreach (var l in File.ReadAllLines(Arq, Encoding.UTF8))
+            foreach (var l in t)
             {
                 var c = l.Split(';'); if (c.Length < 4 || !long.TryParse(c[0], out var id)) continue;
                 var r = new Reg { Foco = c[1], Inicio = int.Parse(c[2]), Soma = int.Parse(c[3]) };
                 for (int i = 4; i + 1 < c.Length; i += 2) r.Bloqueios[c[i]] = int.Parse(c[i + 1]);
                 regs[id] = r;
             }
-        }
-        catch (Exception e) { Plugin.Log.LogWarning("[Treino] memória: " + e.Message); }
+        });
     }
 
     public static void Salvar()
     {
         if (!carregado) return;
-        try
-        {
-            File.WriteAllLines(Arq, regs.Select(kv => string.Join(";", new[] { kv.Key.ToString(), kv.Value.Foco, kv.Value.Inicio.ToString(), kv.Value.Soma.ToString() }
-                .Concat(kv.Value.Bloqueios.SelectMany(b => new[] { b.Key, b.Value.ToString() })))), new UTF8Encoding(false));
-        }
-        catch (Exception e) { Plugin.Log.LogWarning("[Treino] memória: " + e.Message); }
+        Falhas.GravarMemoria("memória dos focos", Arq, regs.Select(kv => string.Join(";", new[] { kv.Key.ToString(), kv.Value.Foco, kv.Value.Inicio.ToString(), kv.Value.Soma.ToString() }
+            .Concat(kv.Value.Bloqueios.SelectMany(b => new[] { b.Key, b.Value.ToString() })))));
     }
 
     public static void Esquecer() { regs.Clear(); carregado = false; }
@@ -113,23 +107,20 @@ internal static class MemoriaDias
     static void Carregar()
     {
         if (carregado) return; carregado = true;
-        try
+        Falhas.LerMemoria("memória dos dias", Arq, t =>
         {
-            if (!File.Exists(Arq)) return;
-            foreach (var l in File.ReadAllLines(Arq, Encoding.UTF8))
+            foreach (var l in t)
             {
                 var c = l.Split(';'); if (c.Length != 3 || !int.TryParse(c[2], out var d)) continue;
                 dias[c[0] + ";" + c[1]] = d;
             }
-        }
-        catch (Exception e) { Plugin.Log.LogWarning("[Treino] memória de dias: " + e.Message); }
+        });
     }
 
     public static void Salvar()
     {
         if (!carregado) return;
-        try { File.WriteAllLines(Arq, dias.Select(kv => kv.Key + ";" + kv.Value), new UTF8Encoding(false)); }
-        catch (Exception e) { Plugin.Log.LogWarning("[Treino] memória de dias: " + e.Message); }
+        Falhas.GravarMemoria("memória dos dias", Arq, dias.Select(kv => kv.Key + ";" + kv.Value));
     }
 
     public static void Esquecer() { dias.Clear(); carregado = false; }

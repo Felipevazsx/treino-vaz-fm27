@@ -276,10 +276,64 @@ namespace TreinoVaz
             Ver(SubstituicaoRegra.Serve(an, Sem(an, 6, 7, 10), new[] { 6, 7, 10 }) && !SubstituicaoRegra.Serve(an, Sem(an, 6, 7, 10), new[] { 6, 7 }), "antes da segunda ronda: 8 lugares lidos com 3 trocas feitas");
             Ver(Afinador.Plausivel(5, 7) && Afinador.Plausivel(-8, 7) && !Afinador.Plausivel(23, 7) && Afinador.Plausivel(18, 30), "salto de atributos que não é treino");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
+            PartidasReais(); FalhasSilenciosas(); SemErrosCalados();
 
             Directory.Delete(Plugin.Pasta, true);
             Console.WriteLine($"{feitos - falhas} de {feitos} testes passaram");
             return falhas == 0 ? 0 : 1;
+        }
+
+        /// v1.35.5: repete as partidas lidas no jogo; o banco vazio da 1.35.0 teria sido apanhado aqui.
+        static void PartidasReais()
+        {
+            var mal = new List<string>();
+            foreach (var p in Leituras.Partidas)
+            {
+                var b = p.Split('|'); var cab = b[0].Split(' ');
+                var l = b.Skip(1).Select(x => x.Split(' ')).Select(x => (Lugar: int.Parse(x[1]), Cond: int.Parse(x[2]), Lesao: x[8] == "1",
+                    Papel: SubstituicaoRegra.Onde(int.Parse(x[1]), x[4] == "1", int.Parse(x[5]), int.Parse(x[6]), x[7] == "1"))).ToList();
+                var campo = l.Where(x => x.Papel == SubstituicaoRegra.Papel.Campo).ToList();
+                int banco = l.Count(x => x.Papel == SubstituicaoRegra.Papel.Banco && !x.Lesao && x.Cond >= 0);
+                if (campo.Count != int.Parse(cab[3]) || banco != int.Parse(cab[4]) || banco == 0 || campo.Select(x => x.Lugar).Distinct().Count() != campo.Count || campo.Any(x => x.Lugar is < 0 or > 10)
+                    || SubstituicaoRegra.Qual(cab[0], int.Parse(cab[1])) == SubstituicaoRegra.Janela.Nenhuma) mal.Add($"{b[0]}: {campo.Count} em campo, {banco} no banco");
+            }
+            Ver(Leituras.Partidas.Length >= 10 && mal.Count == 0, $"{Leituras.Partidas.Length} leituras reais de partidas: " + (mal.Count == 0 ? "onze, banco e janela certos" : string.Join("; ", mal)));
+        }
+
+        static void FalhasSilenciosas()
+        {
+            Avisos.Clear();
+            string f = P("memoria.txt"); File.WriteAllLines(f, new[] { "1;10", "2;20" });
+            int Ler(out bool ok) { int n = 0; ok = Falhas.LerMemoria("memória", f, t => n = t.Length); return n; }
+            Ver(Ler(out bool bem) == 2 && bem && Falhas.Resumo() == "" && Falhas.PorAvisar() == null, "leitura boa não faz barulho");
+            using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Ver(Ler(out bem) == 0 && !bem && Falhas.Resumo().Contains("ler memória"), "memória presa: diz que falhou em vez de parecer vazia");
+                Ler(out _); Ver(Avisos.Count == 1, "a mesma falha repetida só vai uma vez para o log");
+            }
+            Ver(!Falhas.GravarMemoria("memória", f, new[] { "9;99" }) && File.ReadAllLines(f).Length == 2, "não grava por cima de uma memória que não leu");
+            Ver(Falhas.PorAvisar().Contains("ler memória") && Falhas.PorAvisar() == null, "falha grave avisa no ecrã uma vez");
+            Ver(Ler(out bem) == 2 && bem && Falhas.GravarMemoria("memória", f, new[] { "9;99" }) && File.ReadAllText(f).Trim() == "9;99" && !File.Exists(f + ".novo") && Falhas.Resumo() == "", "lida outra vez, volta a gravar e o painel fica limpo");
+            var aud = Falhas.ParaAuditoria(); Ver(aud.Count == 2 && aud.All(x => x.StartsWith("[GRAVE]")) && Falhas.ParaAuditoria().Count == 0, "a auditoria recebe o que falhou, mesmo já resolvido");
+            Ver(Falhas.LerMemoria("outra", P("nao-existe.txt"), _ => throw new Exception()) && Falhas.GravarMemoria("outra", P("nao-existe.txt"), new[] { "1" }), "ficheiro que ainda não existe não é falha");
+            Ver(!Falhas.LerMemoria("estragada", f, _ => throw new FormatException("linha má")) && !Falhas.GravarMemoria("estragada", f, new[] { "" }) && File.ReadAllText(f).Trim() == "9;99", "memória estragada também fica guardada");
+        }
+
+        /// Um catch vazio só passa com o motivo escrito na mesma linha: "// sem aviso: ...".
+        static void SemErrosCalados([System.Runtime.CompilerServices.CallerFilePath] string aqui = "")
+        {
+            var fontes = Directory.GetFiles(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(aqui), "..")), "*.cs");
+            var mal = new List<string>();
+            foreach (var f in fontes)
+            {
+                string s = File.ReadAllText(f);
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(s, @"\bcatch\s*(\([^)]*\))?\s*\{\s*\}"))
+                {
+                    int fim = s.IndexOf('\n', m.Index + m.Length); string linha = s.Substring(m.Index, (fim < 0 ? s.Length : fim) - m.Index);
+                    if (!linha.Contains("// sem aviso: ")) mal.Add($"{Path.GetFileName(f)}:{s.Take(m.Index).Count(c => c == '\n') + 1}");
+                }
+            }
+            Ver(fontes.Length > 30 && mal.Count == 0, $"nenhum erro calado sem motivo em {fontes.Length} ficheiros: " + string.Join(", ", mal));
         }
 
         static Afinador.Foto F(int dia, int id, int soma) => new() { Dia = dia, Id = id, Nome = "Jogador", Equipe = "Equipa", Principal = true, Idade = 20, Soma = soma, Nota = 7, Cond = 95, Intens = "Intensidade Normal", Foco = "Passe" };

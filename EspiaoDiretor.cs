@@ -40,6 +40,6 @@ internal static class EspiaoDiretor
             for (int i = 0; l != null && i < l.Count; i++) ids.Add($"{l[i].ID}={l[i].Value}");
             File.AppendAllText(Path.Combine(Plugin.Pasta, "diretor-espiao.txt"), $"{System.DateTime.Now:HH:mm:ss} {nome} alvo[{string.Join(", ", ids)}] dado {Dados.Descrever(__2)}\n");
         }
-        catch { }
+        catch { }      // sem aviso: corre dentro dos eventos do jogo, nunca os pode estorvar
     }
 }

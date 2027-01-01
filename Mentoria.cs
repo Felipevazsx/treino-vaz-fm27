@@ -74,14 +74,12 @@ internal static class Mentoria
 
     public static bool Devida(int hoje)
     {
-        try
-        {
-            var t = File.Exists(ArqEstado) ? File.ReadAllText(ArqEstado).Trim() : "";
-            if (t.StartsWith(Regra + ":") && int.TryParse(t.Substring(Regra.Length + 1), out var ult) && hoje >= ult && hoje - ult < DiasEntreMudancas) return false;
-        }
-        catch { }
-        return true;
+        string t = "";
+        if (!Falhas.LerMemoria("data da mentoria", ArqEstado, l => t = string.Concat(l).Trim())) return false;      // sem saber a data, não desfaz grupos
+        return !(t.StartsWith(Regra + ":") && int.TryParse(t.Substring(Regra.Length + 1), out var ult) && hoje >= ult && hoje - ult < DiasEntreMudancas);
     }
+
+    static void GravarEstado(int hoje) => Falhas.GravarMemoria("data da mentoria", ArqEstado, new[] { Regra + ":" + hoje });
 
     static InteropReference Ref(TypedValue v) => v == null || v.IsNull ? null : v.Get()?.TryCast<InteropReference>();
     static long Numero(InteropReference r) { var id = r?.m_id; for (int i = 0; id != null && i < id.Count; i++) if (id[i].ID == NumeroGrupo) return id[i].Value; return 0; }
@@ -129,14 +127,14 @@ internal static class Mentoria
                 {
                     foreach (var g in meus.Where(g => g.Num > 0).OrderByDescending(g => g.Num))
                         Io.SendEvent(ApagarGrupo, alvo, TypedValue.Create<DynamicNumber>(DynamicNumber.Create<int>((int)g.Num)));
-                    if (meus.Count == 0) { try { File.WriteAllText(ArqEstado, Regra + ":" + hoje); } catch { } fim(); return; }
+                    if (meus.Count == 0) { GravarEstado(hoje); fim(); return; }
                     Depois(0.8f, () => Grupos(eq, (fin, _) =>
                     {
                         int resta = fin.Count(g => g.Nome.StartsWith("Vaz "));
                         rel.Add(resta == 0 ? $"  mentoria: apaguei os {meus.Count} grupo(s) \"Vaz\" antigos (mentores abaixo da regra)"
                                            : $"  mentoria: tentei apagar {meus.Count} grupo(s) \"Vaz\", ainda restam {resta}");
                         if (resta > 0) Auditor.Alertas.Add($"[ATENÇÃO] mentoria: {resta} grupo(s) \"Vaz\" não foram apagados");
-                        else try { File.WriteAllText(ArqEstado, Regra + ":" + hoje); } catch { }
+                        else GravarEstado(hoje);
                         fim();
                     }));
                     return;
@@ -165,7 +163,7 @@ internal static class Mentoria
                             Escutar(e2 + ".group.SelectedPlayers", _ => { }, 4f);
                             Depois(0.4f, () =>
                             {
-                                try { Segurar(e2 + ".group.SelectedPlayers", valor, 0f); } catch { }
+                                Falhas.Tentar("escolher os jogadores de um grupo de mentoria", () => Segurar(e2 + ".group.SelectedPlayers", valor, 0f));
                                 Depois(0.5f, () =>
                                 {
                                     try { Io.SendEvent(PorJogadores, Ref(alvoG.G), valor); Io.SendEvent(PorNome, Ref(alvoG.G), TypedValue.Create<string>(gr.Nome)); }
@@ -186,7 +184,7 @@ internal static class Mentoria
                                 if (!certo) Auditor.Alertas.Add($"[ATENÇÃO] mentoria: grupo \"{gr.Nome}\" não ficou como planeado no jogo");
                             }
                             rel.Add($"  mentoria: {ok} de {plano.Count} grupos confirmados no jogo");
-                            if (ok > 0) try { File.WriteAllText(ArqEstado, Regra + ":" + hoje); } catch { }
+                            if (ok > 0) GravarEstado(hoje);
                             fim();
                         });
                     }));

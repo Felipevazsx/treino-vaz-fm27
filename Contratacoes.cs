@@ -55,7 +55,7 @@ internal static class Contratacoes
             // o BepInEx liga o jogo ao dotnet dele por variáveis de ambiente; o Python não as pode herdar
             foreach (var k in i.Environment.Keys.Where(k => k.StartsWith("DOORSTOP", StringComparison.OrdinalIgnoreCase) || k.StartsWith("PYTHON", StringComparison.OrdinalIgnoreCase)).ToList()) i.Environment.Remove(k);
             p = Process.Start(i);
-            try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+            try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }      // sem aviso: só deixa de correr em prioridade baixa
         }
         catch (Exception e) { pronto(new List<string>(), "Contratações: " + e.Message); return; }
         Marca(true);
@@ -67,10 +67,14 @@ internal static class Contratacoes
             bool acabou = p.HasExited;
             if (!acabou && UnityEngine.Time.unscaledTime < limite) { Dados.Depois(0.15f, Ver); return; }
             Marca(false);
-            if (!acabou) { try { p.Kill(); } catch { } pronto(new List<string>(), "Contratações: o leitor passou de 3 minutos e foi parado."); return; }
+            if (!acabou)
+            {
+                try { p.Kill(); } catch { }      // sem aviso: acabou sozinho entretanto
+                pronto(new List<string>(), "Contratações: o leitor passou de 3 minutos e foi parado."); return;
+            }
             var linhas = new List<string>();
-            try { linhas = File.ReadAllLines(saida, Encoding.UTF8).ToList(); } catch { }
-            string erro = p.ExitCode == 0 ? null : linhas.FirstOrDefault(l => l.StartsWith("ERRO")) ?? $"Contratações: o leitor falhou (código {p.ExitCode}).";
+            bool lido = Falhas.Tentar("ler " + ficheiro, () => linhas = File.ReadAllLines(saida, Encoding.UTF8).ToList());
+            string erro = p.ExitCode == 0 ? (lido ? null : $"Contratações: o leitor acabou, mas não consegui ler {ficheiro}.") : linhas.FirstOrDefault(l => l.StartsWith("ERRO")) ?? $"Contratações: o leitor falhou (código {p.ExitCode}).";
             p.Dispose();
             pronto(linhas, erro);
         }

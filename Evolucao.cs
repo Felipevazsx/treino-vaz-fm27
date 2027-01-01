@@ -116,31 +116,31 @@ internal static class Evolucao
     {
         if (trocas != null) return;
         trocas = new(); aprendizes = new();
-        try
+        Falhas.LerMemoria("trocas de função", ArqMemoria, t =>
         {
-            if (File.Exists(ArqMemoria))
-                foreach (var l in File.ReadAllLines(ArqMemoria)) { var c = l.Split(';'); if (c.Length >= 2 && long.TryParse(c[0], out var id) && int.TryParse(c[1], out var d)) trocas[id] = d; }
-            if (File.Exists(ArqAprendizes))
-                foreach (var l in File.ReadAllLines(ArqAprendizes))
-                {
-                    var c = l.Split(';');
-                    if (c.Length >= 4 && long.TryParse(c[0], out var id) && long.TryParse(c[1], out var pos) && int.TryParse(c[2], out var d) && int.TryParse(c[3], out var f))
-                        aprendizes[id] = (pos, d, f);
-                }
-        }
-        catch { }
+            foreach (var l in t) { var c = l.Split(';'); if (c.Length >= 2 && long.TryParse(c[0], out var id) && int.TryParse(c[1], out var d)) trocas[id] = d; }
+        });
+        Falhas.LerMemoria("jogadores a aprender posição", ArqAprendizes, t =>
+        {
+            foreach (var l in t)
+            {
+                var c = l.Split(';');
+                if (c.Length >= 4 && long.TryParse(c[0], out var id) && long.TryParse(c[1], out var pos) && int.TryParse(c[2], out var d) && int.TryParse(c[3], out var f))
+                    aprendizes[id] = (pos, d, f);
+            }
+        });
     }
 
     public static void Trocou(Jogador j)
     {
         LerMemoria();
         trocas[j.PessoaId] = Memoria.Hoje;
-        try { File.WriteAllLines(ArqMemoria, trocas.Select(kv => $"{kv.Key};{kv.Value}")); } catch { }
+        Falhas.GravarMemoria("trocas de função", ArqMemoria, trocas.Select(kv => $"{kv.Key};{kv.Value}"));
     }
 
     static void GravarAprendizes()
     {
-        try { File.WriteAllLines(ArqAprendizes, aprendizes.Select(kv => $"{kv.Key};{kv.Value.Pos};{kv.Value.Desde};{kv.Value.FamInicial}")); } catch { }
+        Falhas.GravarMemoria("jogadores a aprender posição", ArqAprendizes, aprendizes.Select(kv => $"{kv.Key};{kv.Value.Pos};{kv.Value.Desde};{kv.Value.FamInicial}"));
     }
 
     // ---------------- avaliação ----------------

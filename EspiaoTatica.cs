@@ -49,12 +49,12 @@ internal static class EspiaoTatica
 
     static void Baixo(uint __0, InteropReference __1, TypedValue __2)
     {
-        try { if (Escuta()) Anotar($"BAIXO {__0} alvo[{Ids(__1)}] dado {Dados.Descrever(__2)}"); } catch { }
+        try { if (Escuta()) Anotar($"BAIXO {__0} alvo[{Ids(__1)}] dado {Dados.Descrever(__2)}"); } catch { }      // sem aviso: corre dentro dos eventos do jogo, nunca os pode estorvar
     }
 
     static void Canal(TypedValue __1)
     {
-        try { if (Escuta()) Anotar($"CANAL {__1?.Get()?.GetIl2CppType()?.FullName} dado {Dados.Descrever(__1)}"); } catch { }
+        try { if (Escuta()) Anotar($"CANAL {__1?.Get()?.GetIl2CppType()?.FullName} dado {Dados.Descrever(__1)}"); } catch { }      // sem aviso: corre dentro dos eventos do jogo, nunca os pode estorvar
     }
 
     static void Alto(EventBase __0)
@@ -69,6 +69,6 @@ internal static class EspiaoTatica
             if (d != null) extra = $" alvo[{Ids(d.Target)}] dado {Dados.Descrever(d.Data)} pos {Dados.Descrever(d.Position)} comBola {Dados.Descrever(d.IsInPossession)} indice {Dados.Descrever(d.TeamSelectionIndex)}";
             Anotar("ALTO " + nome + extra);
         }
-        catch { }
+        catch { }      // sem aviso: corre dentro dos eventos do jogo, nunca os pode estorvar
     }
 }

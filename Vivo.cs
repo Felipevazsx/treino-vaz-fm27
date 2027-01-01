@@ -99,7 +99,7 @@ internal static class Vivo
     /// Grava escalacao-vivo.txt. fim(true) se deu para ler pelo menos 11 jogadores.
     public static void Gravar(Action<bool> fim)
     {
-        try { if (File.Exists(Ficheiro)) File.Delete(Ficheiro); } catch { }      // nunca misturar com uma leitura antiga
+        if (!Falhas.Tentar("apagar a leitura ao vivo antiga", () => File.Delete(Ficheiro), true)) { fim(false); return; }      // nunca misturar com uma leitura antiga
         Semana.LerHoje(d =>
         {
             if (d == null || d.Value.Year < 2000) { fim(false); return; }

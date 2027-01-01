@@ -52,14 +52,14 @@ internal static class Dados
             if (agora <= escutas[i].Ate) continue;
             var (chave, cb, _) = escutas[i];
             escutas.RemoveAt(i); soltos++;
-            try { var k = new Bindings.Key(chave); Sistema?.Unbind(ref k, cb); } catch { }
+            try { var k = new Bindings.Key(chave); Sistema?.Unbind(ref k, cb); } catch { }      // sem aviso: o ecrã já fechou e levou a ligação
             var cbRef = cb;
             Depois(5f, () => vivos.Remove(cbRef));
         }
         int n = 0;
         while (n < nosSegurados.Count && n < 80 && agora > nosSegurados[n].Ate)
         {
-            try { var k = new Bindings.Key(nosSegurados[n].Chave); Sistema?.Remove(ref k); } catch { }
+            try { var k = new Bindings.Key(nosSegurados[n].Chave); Sistema?.Remove(ref k); } catch { }      // sem aviso: o nó já não existe
             n++;
         }
         if (n > 0) nosSegurados.RemoveRange(0, n);
@@ -244,7 +244,7 @@ internal static class Dados
     public static string NomeCampo(uint id)
     {
         if (nomesCampo.TryGetValue(id, out var n)) return n;
-        try { n = SI.Bindable.Reference.Core.PropertyIdentifierSet.Instance.GetInfo(new SI.Bindable.Reference.Core.PropertyID(id))?.Name; } catch { }
+        try { n = SI.Bindable.Reference.Core.PropertyIdentifierSet.Instance.GetInfo(new SI.Bindable.Reference.Core.PropertyID(id))?.Name; } catch { }      // sem aviso: fica sem nome, só serve para diagnóstico
         return nomesCampo[id] = string.IsNullOrEmpty(n) ? id.ToString() : n;
     }
 

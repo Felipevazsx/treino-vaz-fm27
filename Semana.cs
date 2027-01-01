@@ -179,12 +179,7 @@ internal static class Semana
     static void ContarHabituais(Equipe eq, Action<int?> pronto)
     {
         var quem = new HashSet<long>();
-        try
-        {
-            string f = System.IO.Path.Combine(Plugin.Pasta, "escalacao-habituais.txt");
-            if (eq.Principal && System.IO.File.Exists(f)) foreach (var l in System.IO.File.ReadAllLines(f)) if (long.TryParse(l, out var id)) quem.Add(id);
-        }
-        catch { }
+        if (eq.Principal) Falhas.LerMemoria("titulares habituais", System.IO.Path.Combine(Plugin.Pasta, "escalacao-habituais.txt"), t => { foreach (var l in t) if (long.TryParse(l, out var id)) quem.Add(id); });
         if (quem.Count == 0) { pronto(null); return; }
         Tatica.Selecao(eq, 11, (_, s) => pronto(s.Count < LugaresRegra.Minimo ? null : s.Count(x => quem.Contains(x.Id))));
     }
@@ -243,16 +238,14 @@ internal static class Semana
         int global = (int)(Numero(Navegar(ef, "OverallEffectiveness.MaxValue")) ?? -1);
         if (global >= 0) achados.Insert(0, ("", global, -1));
         if (despejado.Add(p.Eq.Nome))
-            try { System.IO.File.WriteAllLines(System.IO.Path.Combine(Plugin.Pasta, $"eficacia-campos-{(p.Eq.Principal ? "principal" : "sub20")}.txt"), despejo); } catch { }
+            try { System.IO.File.WriteAllLines(System.IO.Path.Combine(Plugin.Pasta, $"eficacia-campos-{(p.Eq.Principal ? "principal" : "sub20")}.txt"), despejo); } catch { }      // sem aviso: é só diagnóstico
 
         // histórico para a tendência (~2 semanas, como o "Comparar alterações desde" do jogo)
         var hist = new List<(int Dia, string Eq, string Cam, int V)>();
-        try
+        bool histLido = Falhas.LerMemoria("histórico da eficácia", ArqHist, t =>
         {
-            if (System.IO.File.Exists(ArqHist))
-                foreach (var l in System.IO.File.ReadAllLines(ArqHist)) { var c = l.Split(';'); if (c.Length == 4 && int.TryParse(c[0], out var d) && int.TryParse(c[3], out var v)) hist.Add((d, c[1], c[2], v)); }
-        }
-        catch { }
+            foreach (var l in t) { var c = l.Split(';'); if (c.Length == 4 && int.TryParse(c[0], out var d) && int.TryParse(c[3], out var v)) hist.Add((d, c[1], c[2], v)); }
+        });
         int hoje = p.Hoje.DayNumber;
         var daEquipa = hist.Where(h => h.Eq == p.Eq.Nome).Select(h => (h.Dia, h.Cam, h.V)).ToList();
         var reservas = EficaciaRegra.DiasDeReservas(daEquipa);
@@ -275,7 +268,7 @@ internal static class Semana
             if (tr == null) continue;
             p.Fatores.Add((cam, tr.Value.Nome, tr.Value.Tipo, g, t, Delta(cam, g)));
         }
-        if (novas.Count > 0) try { System.IO.File.AppendAllLines(ArqHist, novas); } catch { }
+        if (novas.Count > 0 && histLido) Falhas.Tentar("gravar o histórico da eficácia", () => System.IO.File.AppendAllLines(ArqHist, novas));      // sem o ler, repetia linhas
     }
 
     // ---------------- regras ----------------
@@ -453,12 +446,12 @@ internal static class Semana
             EsperarAte(() => BotaoCancelar() != null, 6f, ok =>
             {
                 if (!ok) { pronto(false); return; }
-                Depois(0.6f, () => { try { BotaoCancelar()?.SimulateButtonClick(false); } catch { } Depois(0.2f, () => pronto(true)); });
+                Depois(0.6f, () => { Falhas.Tentar("fechar o calendário", () => BotaoCancelar()?.SimulateButtonClick(false)); Depois(0.2f, () => pronto(true)); });
             });
         });
     }
 
-    public static void VoltarAoTreino() { try { BotaoLateral("Treino"); } catch { } }
+    public static void VoltarAoTreino() { try { BotaoLateral("Treino"); } catch { } }      // sem aviso: só não volta ao ecrã do treino
 
     /// Principal: menu lateral "Treino". Sub-20: "Camadas Jovens" (ou "Plantel") e escolher a equipa e o separador de treino.
     static void IrPara(Equipe eq, Action<bool> pronto)
@@ -534,7 +527,7 @@ internal static class Semana
         catch (Exception ex)
         {
             Plugin.Log.LogWarning("[Treino] gravar semana: " + ex.Message);
-            try { io.SendEvent(CancelarSemana, alvo, Nada()); } catch { }
+            try { io.SendEvent(CancelarSemana, alvo, Nada()); } catch { }      // sem aviso: a falha que interessa já ficou registada acima
             return 0;
         }
     }
@@ -628,7 +621,7 @@ internal static class Semana
     static void EsperarAte(Func<bool> cond, float limite, Action<bool> entao, float primeiro = 0f)
     {
         float ate = Time.unscaledTime + primeiro + limite;
-        void Passo() { bool ok = false; try { ok = cond(); } catch { } if (ok) entao(true); else if (Time.unscaledTime > ate) entao(false); else Depois(0.1f, Passo); }
+        void Passo() { bool ok = false; string erro = null; try { ok = cond(); } catch (Exception e) { erro = e.Message; } if (ok) entao(true); else if (Time.unscaledTime > ate) { if (erro != null) Plugin.Log.LogWarning("[Treino] à espera de um ecrã do jogo: " + erro); entao(false); } else Depois(0.1f, Passo); }
         Depois(primeiro, Passo);
     }
 

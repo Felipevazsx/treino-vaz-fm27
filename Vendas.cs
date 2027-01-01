@@ -28,7 +28,7 @@ internal static class Vendas
     public static List<Ordem> LerOrdens()
     {
         var r = new List<Ordem>();
-        try { foreach (var l in File.ReadAllLines(Path.Combine(Plugin.Pasta, "diretor-accoes.txt"))) { var c = l.Split('\t'); if (c.Length > 2 && long.TryParse(c[0], out var id) && c[1] is "VENDER" or "EMPRESTAR" or "TIRAR") r.Add(new Ordem { Id = long.Parse(c[0]), O = c[1], Nome = c[2] }); } } catch { }
+        Falhas.LerMemoria("ordens de venda do diretor", Path.Combine(Plugin.Pasta, "diretor-accoes.txt"), t => { foreach (var l in t) { var c = l.Split('\t'); if (c.Length > 2 && long.TryParse(c[0], out var id) && c[1] is "VENDER" or "EMPRESTAR" or "TIRAR") r.Add(new Ordem { Id = long.Parse(c[0]), O = c[1], Nome = c[2] }); } });
         return r;
     }
 
@@ -65,7 +65,7 @@ internal static class Vendas
                 if (i >= ordens.Count) { ACorrer = false; fim(string.Join("  |  ", notas)); return; }
                 ate = UnityEngine.Time.unscaledTime + 60f;
                 var o = ordens[i]; string e = NovoEscopo();
-                void Nota(string t, bool guardar = true) { notas.Add(t); Plugin.Log.LogInfo("[Treino] vendas: " + t); if (guardar && !soVer) try { File.AppendAllText(Registo, $"{System.DateTime.Now:dd/MM/yyyy HH:mm} {t}\n", new UTF8Encoding(false)); } catch { } }
+                void Nota(string t, bool guardar = true) { notas.Add(t); Plugin.Log.LogInfo("[Treino] vendas: " + t); if (guardar && !soVer) Falhas.Tentar("gravar o registo das vendas", () => File.AppendAllText(Registo, $"{System.DateTime.Now:dd/MM/yyyy HH:mm} {t}\n", new UTF8Encoding(false))); }
                 void Seguinte() => Depois(0.3f, () => Uma(i + 1));
                 var pessoa = TypedValue.Create<PersonReference>(new PersonReference(Pares((CTipo, 28), (CCarreira, car.Value), (CId, o.Id))));
                 var folha = new SetTransferStatusReference(Pares((CTipo, 100), (CCarreira, car.Value), (CEu, eu.Value), (CJogador, o.Id), (CClube, clube.Value)));

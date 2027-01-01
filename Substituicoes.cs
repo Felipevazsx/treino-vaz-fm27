@@ -119,7 +119,7 @@ internal static class Substituicoes
                     bool novo = (janela != SubstituicaoRegra.Janela.Nenhuma || l.Count > 0) && onze.Count >= 7 && avisados.Add(chave);
                     if (novo || mostrar)
                     {
-                        try { File.AppendAllText(Path.Combine(Plugin.Pasta, "partida-lida.txt"), $"===== {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{s}\n", new UTF8Encoding(false)); } catch { }
+                        Falhas.Tentar("gravar partida-lida.txt", () => File.AppendAllText(Path.Combine(Plugin.Pasta, "partida-lida.txt"), $"===== {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{s}\n", new UTF8Encoding(false)));
                         Plugin.Log.LogInfo($"[Treino] partida {minuto}' {nos}-{eles}, {janela}, restam {restam}: {(l.Count == 0 ? "nenhuma troca" : SubstituicaoRegra.Texto(l))}");
                     }
                     if (!novo || l.Count == 0) { fim(); return; }

@@ -223,7 +223,7 @@ internal static class Conversa
         t.Fim = true;
         string linha = $"  {t.J.Nome}: {Nome(t.Tipo)} → " + (problema == null ? "feito " + reacao : "NÃO FEITO (" + problema + ")");
         Plugin.Log.LogInfo("[Treino] " + linha.Trim());
-        try { aoTerminarCada?.Invoke(linha); } catch { }
+        Falhas.Tentar("anotar o resultado de uma conversa", () => aoTerminarCada?.Invoke(linha));
         Depois(Espreitar, Proxima);
     }
 

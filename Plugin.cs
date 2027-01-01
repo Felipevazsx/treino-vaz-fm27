@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.4")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.5")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -249,7 +249,7 @@ public class Painel : MonoBehaviour
         if (marca != statusVisto) { statusVisto = marca; ocupadoDesde = t; return; }
         if (t - ocupadoDesde < 300f) return;
         Plugin.Log.LogWarning($"[Treino] vigia: 5 min parado em \"{status}\" — destravado; o ciclo será repetido no próximo dia de jogo.");
-        try { File.AppendAllLines(Path.Combine(Plugin.Pasta, "auto-log.txt"), new[] { $"===== {DateTime.Now:yyyy-MM-dd HH:mm} VIGIA: execução parada 5 min em \"{status}\" — destravada" }); } catch { }
+        Falhas.Tentar("gravar auto-log.txt", () => File.AppendAllLines(Path.Combine(Plugin.Pasta, "auto-log.txt"), new[] { $"===== {DateTime.Now:yyyy-MM-dd HH:mm} VIGIA: execução parada 5 min em \"{status}\" — destravada" }));
         ocupado = false; emCiclo = false; verificando = false; cicloAuto = false; trabalhando = false; inicioEm = 0;
         fimAvisoAte = t + 15f; resumoFinal = "o Treino Vaz parou a meio e destravou-se — podes jogar; repete no próximo dia.";
         ocupadoDesde = t;
@@ -278,6 +278,7 @@ public class Painel : MonoBehaviour
     void Automatico()
     {
         Vigia();
+        if (Falhas.PorAvisar() is string mau) AvisarDepois("TREINO VAZ: não consegui ler ou gravar dados", mau + ". O pormenor está no painel e na auditoria.", 15f);
         if (ocupado || emCiclo || lendoData) return;
         float t = Time.unscaledTime;
         if (t < proximaData) return;
@@ -303,7 +304,7 @@ public class Painel : MonoBehaviour
                 }
                 catch (Exception e) { Plugin.Log.LogWarning("[Treino] painel da carreira: " + e.Message); }
                 ultimoCiclo = 0; semanaPendente = false; ultimaDataVista = 0; simulou = false;
-                try { if (File.Exists(ArqAuto)) { var c = File.ReadAllText(ArqAuto).Trim().Split(';'); int.TryParse(c[0], out ultimoCiclo); semanaPendente = c.Length > 1 && c[1] == "1"; } } catch { }
+                Falhas.LerMemoria("data do último ciclo", ArqAuto, l => { var c = string.Concat(l).Trim().Split(';'); int.TryParse(c[0], out ultimoCiclo); semanaPendente = c.Length > 1 && c[1] == "1"; });
             }
             if (pronta) { Memoria.Hoje = hoje; semCarreira = 0; }
             else if (chave != null) proximaData = Time.unscaledTime + 1f;      // falta só a segunda leitura
@@ -409,16 +410,15 @@ public class Painel : MonoBehaviour
     {
         cicloAuto = false;
         Memoria.Salvar(); MemoriaDias.Salvar();
-        try
+        Falhas.Tentar("gravar auto-log.txt", () =>
         {
             var cab = $"===== Ciclo automático{(soSemana ? " (SÓ A SEMANA: jogadores já tratados em " + DateOnly.FromDayNumber(ultimoCiclo).ToString("dd/MM") + ")" : "")} {DateTime.Now:yyyy-MM-dd HH:mm} — dia do jogo {DateOnly.FromDayNumber(ultimaDataVista):dd/MM/yyyy}";
             File.AppendAllLines(Path.Combine(Plugin.Pasta, "auto-log.txt"), new[] { cab }.Concat(relatorio).Append(""), new UTF8Encoding(false));
-        }
-        catch { }
+        });
         // jogadores (foco, intensidade, conversas) contam como feitos mesmo que a semana falhe: amanhã só a semana é repetida
         if (!soSemana && jogadoresOk) ultimoCiclo = ultimaDataVista;
         semanaPendente = !semanaFeita;
-        try { File.WriteAllText(ArqAuto, ultimoCiclo + ";" + (semanaPendente ? "1" : "0")); } catch { }
+        Falhas.Tentar("gravar a data do último ciclo", () => File.WriteAllText(ArqAuto, ultimoCiclo + ";" + (semanaPendente ? "1" : "0")), true);      // sem ela o ciclo repete-se ao reabrir o jogo
         if (!semanaFeita) status += " (semana ficou para o próximo dia: hoje há jogo ou o calendário não abriu — amanhã repito SÓ a semana)";
         soSemana = false;
     }
@@ -429,7 +429,7 @@ public class Painel : MonoBehaviour
     // Só GUI.* com retângulos fixos: o FM27 removeu o GUILayout da compilação.
     void OnGUI()
     {
-        try { DesenharAviso(); } catch { }
+        Falhas.Tentar("desenhar o aviso", DesenharAviso);
         try { Desenhar(); if (Event.current != null && Event.current.type == EventType.Repaint) Entrada.FimDoQuadro(); }
         catch (Exception e)
         {
@@ -454,6 +454,7 @@ public class Painel : MonoBehaviour
         for (int i = 0; i < 9; i++) GUI.Box(new Rect(x, y, w, h), "");   // cada caixa é meio transparente: várias dão fundo legível
         float cx = x + 12, cy = y + 10, cw = w - 24;
         GUI.Label(new Rect(cx, cy, cw - 50, 24), Plugin.Cfg.Automatico ? "TREINO VAZ  -  AUTOMATICO LIGADO" : "TREINO VAZ  -  manual");
+        GUI.Label(new Rect(cx + 330, cy, cw - 380, 24), Falhas.Resumo());
         var rectX = new Rect(x + w - 40, y + 6, 32, 26);
         if (Entrada.Botao(rectX, "X")) aberto = false;
         cy += 24;
@@ -972,7 +973,7 @@ public class Painel : MonoBehaviour
         long save = Escalacao.SaveMaisRecente();
         if (saveVisto < 0)
         {
-            saveVisto = save; try { Escalacao.Ler(); } catch { }
+            saveVisto = save; Falhas.Tentar("ler o onze guardado", Escalacao.Ler);
             // v1.24.0: deixa o save já lido ao abrir o jogo; se já estiver, sai logo
             if (save != 0) Contratacoes.Executar(Escalacao.Script, "escalacao-aquecer.txt", (_, e) => Plugin.Log.LogInfo("[Treino] save lido de antemão: " + (e ?? "pronto")));
             return;

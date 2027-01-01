@@ -29,10 +29,10 @@ internal static class Afinador
     static string ArqProm => Path.Combine(Pasta, "promovidos.txt");
     public static bool JaPromovido(long id)
     {
-        if (promovidos == null) { promovidos = new(); try { if (File.Exists(ArqProm)) foreach (var l in File.ReadAllLines(ArqProm)) if (long.TryParse(l.Split(';')[0], out var x)) promovidos.Add(x); } catch { } }
+        if (promovidos == null) { promovidos = new(); Falhas.LerMemoria("jogadores promovidos", ArqProm, t => { foreach (var l in t) if (long.TryParse(l.Split(';')[0], out var x)) promovidos.Add(x); }); }
         return promovidos.Contains(id);
     }
-    public static void MarcarPromovido(long id) { JaPromovido(id); if (promovidos.Add(id)) try { File.AppendAllLines(ArqProm, new[] { id + ";" + Memoria.Hoje }); } catch { } }
+    public static void MarcarPromovido(long id) { JaPromovido(id); if (promovidos.Add(id)) Falhas.Tentar("gravar jogador promovido", () => File.AppendAllLines(ArqProm, new[] { id + ";" + Memoria.Hoje })); }
 
     /// Fotografia de uma leitura que falhou (nome por ler ou soma 0) não serve para comparar.
     public static bool FotoBoa(string linha) { var c = linha.Split(';'); return c.Length >= 12 && c[2].Trim() is not ("" or "?") && int.TryParse(c[6], out var s) && s > 0; }
@@ -100,7 +100,7 @@ internal static class Afinador
                 r.Add(new Foto { Dia = int.Parse(c[0]), Id = long.Parse(c[1]), Nome = c[2], Equipe = c[3], Principal = c[4] == "1", Idade = int.Parse(c[5]),
                     Soma = int.Parse(c[6]), Nota = double.Parse(c[7], C), Cond = int.Parse(c[8]), Intens = c[9], Foco = c[10], Conversa = c[11] });
             }
-            catch { }
+            catch (Exception e) { Falhas.Registar("ler uma fotografia de evolucao.csv", e.Message); }
         }
         return r;
     }
@@ -112,7 +112,8 @@ internal static class Afinador
         if (agora.Count == 0) return r;
         int hoje = agora[0].Dia;
         string arqUlt = Path.Combine(Pasta, "mensal-ultimo.txt");
-        int ult = 0; try { if (File.Exists(arqUlt)) int.TryParse(File.ReadAllText(arqUlt).Trim(), out ult); } catch { }
+        int ult = 0;
+        if (!Falhas.LerMemoria("data do relatório mensal", arqUlt, t => int.TryParse(string.Concat(t).Trim(), out ult))) return r;
         if (ult > 0 && hoje >= ult && hoje - ult < 28) return r;
         var dias = todas.Select(f => f.Dia).Where(d => d <= hoje - 24).ToList();
         if (dias.Count == 0) { if (ult == 0) File.WriteAllText(arqUlt, hoje.ToString()); return r; }

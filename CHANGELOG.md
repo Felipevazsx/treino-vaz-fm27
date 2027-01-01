@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.35.5 (01/01/2027)
+
+**As falhas de leitura e gravação deixam de ser silenciosas.** Havia 48 erros apanhados e calados. Os que mexem em dados passam agora por Falhas.cs: vão para o log, para o painel enquanto durarem e para a auditoria; os graves avisam no ecrã. Uma memória que existe mas não se conseguiu ler deixa de ser regravada vazia, e a gravação só troca o ficheiro quando o novo está completo. Sem ler os preços mínimos, o plugin não responde a propostas. Os testes repetem 24 leituras reais de partidas e falham se aparecer um catch vazio sem motivo escrito. Os avisos no ecrã estão por provar em jogo. Ideias adaptadas do ECC (affaan-m, MIT).
+
 ## 1.35.4 (31/12/2026)
 
 **Prazo de inscrição fechado e jogos sorteados depois do save.** O ESCALAR ONZE pôs a titular um jogador não inscrito (Léo Maná, quartos do Paulista, 22/02/2026). Duas causas: só se conhecia o sinal 19, e com o prazo fechado o jogo usa o 10; e o calendário vinha do save, que não tinha o jogo sorteado depois, por isso a conta foi feita para o adversário seguinte. Agora o próximo jogo é lido do próprio jogo. Provado na conta com o save real; a leitura ao vivo está por provar.

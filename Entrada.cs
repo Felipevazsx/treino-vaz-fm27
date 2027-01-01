@@ -56,7 +56,7 @@ internal static class Entrada
     {
         if (r == atual) return;
         atual = r;
-        foreach (var e in escudos) { try { e.RemoveFromHierarchy(); } catch { } }
+        foreach (var e in escudos) { try { e.RemoveFromHierarchy(); } catch { } }      // sem aviso: o ecrã já fechou
         escudos.Clear();
         if (r.width <= 0) return;
         var vistos = new HashSet<IntPtr>();

@@ -67,16 +67,15 @@ internal static class Experimentador
         }
         fase = "base"; desdeDia = hoje; continuar = false;
         Salvar();
-        try { File.AppendAllLines(Log, new[] { $"{Data(hoje)} | {linha}" }, new UTF8Encoding(false)); } catch { }
+        Falhas.Tentar("gravar o diário das experiências", () => File.AppendAllLines(Log, new[] { $"{Data(hoje)} | {linha}" }, new UTF8Encoding(false)));
         return true;
     }
 
     public static void Carregar()
     {
-        try
+        Falhas.LerMemoria("estado das experiências", Arq, t =>
         {
-            if (!File.Exists(Arq)) return;
-            foreach (var l in File.ReadAllLines(Arq, Encoding.UTF8))
+            foreach (var l in t)
             {
                 var kv = l.Split('=', 2); if (kv.Length != 2) continue;
                 string k = kv[0], v = kv[1];
@@ -98,8 +97,7 @@ internal static class Experimentador
                         break;
                 }
             }
-        }
-        catch (Exception e) { Plugin.Log.LogWarning("[Treino] experiências: " + e.Message); }
+        });
     }
 
     static void Salvar()
@@ -109,7 +107,7 @@ internal static class Experimentador
         l.AddRange(pontos.TakeLast(40).Select(p => $"ponto={p.Dia};{p.Ganho.ToString(C)};{p.Cond.ToString(C)};{p.Ef.ToString(C)}"));
         l.AddRange(sentidoBom.Select(kv => $"bom:{kv.Key}={kv.Value}"));
         l.AddRange(sentidoMau.Select(kv => $"mau:{kv.Key}={kv.Value}"));
-        File.WriteAllLines(Arq, l, new UTF8Encoding(false));
+        Falhas.GravarMemoria("estado das experiências", Arq, l);
     }
 
     // v1.7.0: uma medida não vale nada antes de o jogador ter tempo de responder. Base e teste precisam de
@@ -177,7 +175,7 @@ internal static class Experimentador
                 }
                 string linha = $"{Data(dia)} | {p0.Desc} {F(p0, valorAntigo)} → {F(p0, valorNovo)} | {veredito} | " + (manter ? "MANTIDO" : $"DESFEITO (volta a {F(p0, valorAntigo)})");
                 rel.Add("  " + linha);
-                try { File.AppendAllLines(Log, new[] { linha }, new UTF8Encoding(false)); } catch { }
+                Falhas.Tentar("gravar o diário das experiências", () => File.AppendAllLines(Log, new[] { linha }, new UTF8Encoding(false)));
             }
         }
         else if (fase == "base")
@@ -210,7 +208,7 @@ internal static class Experimentador
                 valorAntigo = atual; valorNovo = novo; sentido = s; desdeDia = dia; fase = "teste";
                 p.Pôr(cfg, novo);
                 rel.Add($"  NOVO TESTE: {p.Desc} {F(p, atual)} → {F(p, novo)} (linha de base {linhaBase:+0.00;-0.00}/mês). Resultado em {DiasNecessarios(p)} dias de jogo (mín. 2 medidas).");
-                try { File.AppendAllLines(Log, new[] { $"{Data(dia)} | começa teste: {p.Desc} {F(p, atual)} → {F(p, novo)} | base {linhaBase:+0.00;-0.00}/mês" }, new UTF8Encoding(false)); } catch { }
+                Falhas.Tentar("gravar o diário das experiências", () => File.AppendAllLines(Log, new[] { $"{Data(dia)} | começa teste: {p.Desc} {F(p, atual)} → {F(p, novo)} | base {linhaBase:+0.00;-0.00}/mês" }, new UTF8Encoding(false)));
                 return;
             }
             // os dois sentidos esgotados para este parâmetro: considera-o afinado e esquece o "mau" para reavaliar mais tarde

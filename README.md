@@ -47,6 +47,8 @@ As regras que não precisam do jogo (memória por carreira, datas, leituras recu
 dotnet run --project testes -c Release
 ```
 
+Os testes também repetem partidas reais lidas no jogo (só números) e falham se houver um erro apanhado e calado sem o motivo escrito. Ideias adaptadas do [ECC](https://github.com/affaan-m/ECC) (MIT).
+
 ## O que está provado e o que não está
 
 - Provado no jogo: treino, conversas, memória separada por carreira, baixar logo a intensidade que o fisioterapeuta recusa, onze e banco, instruções ao adversário, pôr e tirar jogadores da lista de venda, pôr na lista de empréstimos e a troca rápida (onze e banco em 2,1 segundos).
