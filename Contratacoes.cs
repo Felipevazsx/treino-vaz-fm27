@@ -38,6 +38,7 @@ internal static class Contratacoes
         catch (Exception e) { Plugin.Log.LogWarning("[Treino] sugestões: " + e.Message); }
     }
 
+    public const string Aquecer = "escalacao-aquecer.txt";
     public static void Rodar(Action<List<string>, string> pronto) => Executar(Script, "contratacoes.txt", pronto);
 
     public static void Executar(string script, string ficheiro, Action<List<string>, string> pronto, bool diretor = false)
@@ -70,11 +71,15 @@ internal static class Contratacoes
             if (!acabou)
             {
                 try { p.Kill(); } catch { }      // sem aviso: acabou sozinho entretanto
-                pronto(new List<string>(), "Contratações: o leitor passou de 3 minutos e foi parado."); return;
+                const string tarde = "o leitor passou de 3 minutos e foi parado";
+                Falhas.DoScript(ficheiro, Array.Empty<string>(), tarde); pronto(new List<string>(), "Contratações: " + tarde + "."); return;
             }
             var linhas = new List<string>();
-            bool lido = Falhas.Tentar("ler " + ficheiro, () => linhas = File.ReadAllLines(saida, Encoding.UTF8).ToList());
+            // escalacao-aquecer.txt nunca chega a existir: esse pedido só deixa o save lido (na 1.35.5 dava um alarme falso a cada arranque)
+            bool semRelatorio = ficheiro == Aquecer;
+            bool lido = semRelatorio || Falhas.Tentar("ler " + ficheiro, () => linhas = File.ReadAllLines(saida, Encoding.UTF8).ToList());
             string erro = p.ExitCode == 0 ? (lido ? null : $"Contratações: o leitor acabou, mas não consegui ler {ficheiro}.") : linhas.FirstOrDefault(l => l.StartsWith("ERRO")) ?? $"Contratações: o leitor falhou (código {p.ExitCode}).";
+            Falhas.DoScript(ficheiro, linhas, erro);
             p.Dispose();
             pronto(linhas, erro);
         }

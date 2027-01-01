@@ -26,10 +26,12 @@ internal static class Escalacao
     public static string JogoAoVivo = "";
 
     /// O calendário do último save tem jogo nosso neste dia (dd/MM/yyyy)?
-    public static bool HaJogo(string dia)
+    /// v1.35.6: null = a lista de datas existe mas não se leu.
+    public static bool? HaJogo(string dia)
     {
         if (dia == JogoAoVivo) return true;
-        try { string f = Path.Combine(Plugin.Pasta, "escalacao-datas.txt"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == dia); } catch { return false; }
+        bool ha = false;
+        return Falhas.LerMemoria("dias de jogo", Path.Combine(Plugin.Pasta, "escalacao-datas.txt"), t => ha = t.Any(l => l.Trim() == dia)) ? ha : null;
     }
 
     /// v1.29.1: a sugestão guardada foi feita por esta versão da conta? Se os scripts são mais novos ou falta o plano, é preciso refazê-la.
@@ -42,18 +44,19 @@ internal static class Escalacao
             var feita = File.GetLastWriteTimeUtc(painel);
             return Directory.GetFiles(Path.GetDirectoryName(Script), "*.py").All(f => File.GetLastWriteTimeUtc(f) <= feita);
         }
-        catch { return false; }
+        catch { return false; }      // sem aviso: na dúvida refaz a conta, só demora mais
     }
 
     /// Hora do save mais recente (o mesmo que o script escolhe), ou 0.
     public static long SaveMaisRecente()
     {
-        try
+        long r = 0;
+        Falhas.Tentar("ver a pasta dos saves", () =>
         {
             string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sports Interactive", "Football Manager 27", "games");
-            return new DirectoryInfo(p).GetFiles("*.fm").Where(f => !f.Name.Contains("overwrite backup")).Select(f => new DateTimeOffset(f.LastWriteTimeUtc).ToUnixTimeMilliseconds()).DefaultIfEmpty(0).Max();
-        }
-        catch { return 0; }
+            r = new DirectoryInfo(p).GetFiles("*.fm").Where(f => !f.Name.Contains("overwrite backup")).Select(f => new DateTimeOffset(f.LastWriteTimeUtc).ToUnixTimeMilliseconds()).DefaultIfEmpty(0).Max();
+        });
+        return r;
     }
 
     /// Lê os lugares da tática e depois o save. `fim` recebe o erro, ou null.

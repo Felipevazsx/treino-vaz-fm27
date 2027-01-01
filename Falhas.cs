@@ -47,6 +47,15 @@ internal static class Falhas
             if (abertas.Remove(oQue, out var f)) Plugin.Log.LogInfo($"[Treino] voltou a funcionar: {oQue} (tinha falhado {f.Vezes}x)");
     }
 
+    /// v1.35.6: os scripts acabam o relatório com linhas "AVISO: ..." quando algo correu mal sem parar a conta. Um relatório sem elas limpa o painel.
+    /// erro = o script parou: o que está no painel é do relatório anterior.
+    public static void DoScript(string ficheiro, IEnumerable<string> linhas, string erro = null)
+    {
+        if (erro != null) { Registar("conta de " + ficheiro, erro, true); return; }
+        var l = linhas.Where(x => x.StartsWith("AVISO: ")).Select(x => x.Substring(7)).ToList();
+        if (l.Count > 0) Registar("conta de " + ficheiro, string.Join("; ", l)); else Resolver("conta de " + ficheiro);
+    }
+
     /// Linha do painel; "" se está tudo bem.
     public static string Resumo()
     {

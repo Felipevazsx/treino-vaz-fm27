@@ -30,7 +30,7 @@ internal static class Partida
     }
 
     /// v1.34.0: há uma partida aberta (só para leituras; na dúvida, não).
-    public static bool EmJogo() { try { return Achar<IdleTimeoutModule>()?.m_isInMatch == true; } catch { return false; } }
+    public static bool EmJogo() { bool r = false; Falhas.Tentar("ver se há partida (sem isto não há trocas)", () => r = Achar<IdleTimeoutModule>()?.m_isInMatch == true); return r; }
 
     /// v1.35.0: o treinador tem a tática da partida aberta, ou mudanças por confirmar? Na dúvida diz que sim, para o plugin não lhe mexer por cima.
     public static bool TaticaAberta()
@@ -45,8 +45,9 @@ internal static class Partida
     /// v1.35.3: o painel está aberto e ninguém mexeu em nada. É assim que o jogo o deixa quando alguém se lesiona (Matheuzinho, 08/02/2026).
     public static bool AbertaSemMexer()
     {
-        try { var u = Achar<FM.Match.FMMatchUIComponent>(); return u != null && u.IsInTacticalChanges() && !u.m_hasPendingTacticChanges && !u.m_hasPendingTweaks; }
-        catch { return false; }
+        bool r = false;
+        Falhas.Tentar("ver o painel da lesão", () => { var u = Achar<FM.Match.FMMatchUIComponent>(); r = u != null && u.IsInTacticalChanges() && !u.m_hasPendingTacticChanges && !u.m_hasPendingTweaks; });
+        return r;
     }
 
     /// v1.35.2: carrega em "Confirmar Alterações" ou em "Cancelar" por nós. É o ecrã que fecha o painel e avisa o motor, como na troca à mão (25/01/2026).
@@ -57,7 +58,7 @@ internal static class Partida
         GameSubsystems.Get<EventSubsystem>().SendEvent(ev);
     }
 
-    public static bool EcraDaTatica() { try { return Achar<FM.Match.FMMatchUIComponent>()?.IsInTacticalChanges() != false; } catch { return true; } }
+    public static bool EcraDaTatica() { bool r = true; Falhas.Tentar("ver se a tática da partida fechou", () => r = Achar<FM.Match.FMMatchUIComponent>()?.IsInTacticalChanges() != false); return r; }
 
     static T Achar<T>() where T : UnityEngine.Object
     {

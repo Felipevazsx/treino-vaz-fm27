@@ -187,7 +187,7 @@ internal static class Dados
     public static string Texto(TypedValue v)
     {
         if (v == null || v.IsNull) return null;
-        try { return v.AsString(); } catch { return null; }
+        try { return v.AsString(); } catch { return null; }      // sem aviso: o valor não é texto; quem precisa dele conta-o como vazio e a auditoria acusa
     }
 
     public static long? Numero(TypedValue v)

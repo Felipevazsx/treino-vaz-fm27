@@ -36,7 +36,7 @@ def reais(v):
 
 
 def ler(origem):
-    import desktop_save_compat; desktop_save_compat.install()
+    import desktop_save_compat; desktop_save_compat.install(); C.reparar_leitor()
     import fmsave
     origem = Path(origem)
     if origem.is_dir(): origem = max((f for f in origem.glob('*.fm') if 'overwrite backup' not in f.name), key=lambda f: f.stat().st_mtime)
@@ -47,7 +47,7 @@ def ler(origem):
         d['taticas'] = [t for t in s.tactics() if t.team_id == eu.teams[0].team_id]; d['tatica'] = min(d['taticas'], key=lambda t: t.index)
         d['fin'] = [f for f in s.finances() if f.club_uid == eu.uid]; d['contas'] = d['fin'][-1] if d['fin'] else None; d['save'] = origem.name
         try: reg = s._context.player_records(); d['ficha'] = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items()}
-        except Exception: d['ficha'] = {}
+        except Exception as e: raise RuntimeError(f'não liguei os jogadores do save aos do jogo ({e}); sem isso os preços mínimos saíam vazios') from e
         d['clubes'] = cl; d['staff'] = list(s.staff()); d['livres'] = [x for x in s.staff_candidates() if str(x.employment) == 'free_agent']; d['lesoes'] = list(s.injuries()); d['min'] = {}
         for e in s.player_season_stats():
             k = str(e.kind.label if hasattr(e.kind, 'label') else e.kind).split('.')[-1]
@@ -115,7 +115,8 @@ def main(origem, saida):
     est = saida.with_name('diretor-estado.json')
     # guarda duas fotografias: a desta semana e a anterior, para o botão poder correr várias vezes sem perder a comparação
     try: fotos = json.loads(est.read_text(encoding='utf-8'))
-    except Exception: fotos = {}
+    except FileNotFoundError: fotos = {}
+    except ValueError as e: fotos = {}; os.replace(est, est.with_suffix('.estragado')); C.avisar(f'a fotografia da semana anterior estava estragada ({e}); guardei-a à parte e esta semana não há comparação')
     ant = fotos.get('atual', {}); dias = (hoje-datetime.date.fromisoformat(ant['data'])).days if ant else 0
     if ant and 0 <= dias < 6: ant = fotos.get('anterior', {})
     elif dias < 0: ant = {}         # voltaste a um save mais antigo
@@ -228,7 +229,8 @@ def main(origem, saida):
         x = a.with_suffix('.tmp'); x.write_text(t, encoding='utf-8'); os.replace(x, a)
     # as contratações saem da mesma leitura
     try: C.main(d, saida.with_name('contratacoes.txt'))
-    except Exception as e: print('contratações:', e, file=sys.stderr)
+    except Exception as e: C.avisar(f'a lista de contratações não foi atualizada ({e})')
+    if C.AVISOS: S += [f'AVISO: {x}' for x in C.AVISOS]; x = saida.with_suffix('.tmp'); x.write_text('\n'.join(S), encoding='utf-8'); os.replace(x, saida)
     return S
 
 

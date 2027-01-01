@@ -234,7 +234,7 @@ internal static class Vivo
     static string Precisa(SI.Interop.InteropReference r, uint id)
     {
         try { var l = new Il2CppSystem.Collections.Generic.List<ContextID>(); r.GetContexts(id, l); var o = new List<string>(); for (int i = 0; i < l.Count; i++) o.Add(l[i].ToString()); return o.Count == 0 ? "" : " precisa de " + string.Join(", ", o); }
-        catch { return ""; }
+        catch { return ""; }      // sem aviso: é só diagnóstico
     }
 
     static string Ids(SI.Interop.InteropReference r)

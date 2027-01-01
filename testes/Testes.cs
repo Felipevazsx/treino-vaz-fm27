@@ -276,7 +276,7 @@ namespace TreinoVaz
             Ver(SubstituicaoRegra.Serve(an, Sem(an, 6, 7, 10), new[] { 6, 7, 10 }) && !SubstituicaoRegra.Serve(an, Sem(an, 6, 7, 10), new[] { 6, 7 }), "antes da segunda ronda: 8 lugares lidos com 3 trocas feitas");
             Ver(Afinador.Plausivel(5, 7) && Afinador.Plausivel(-8, 7) && !Afinador.Plausivel(23, 7) && Afinador.Plausivel(18, 30), "salto de atributos que não é treino");
             Ver(Avisos.Count == 0, "sem avisos: " + string.Join("; ", Avisos));
-            PartidasReais(); FalhasSilenciosas(); SemErrosCalados();
+            PartidasReais(); FalhasSilenciosas(); AvisosDosScripts(); SemErrosCalados();
 
             Directory.Delete(Plugin.Pasta, true);
             Console.WriteLine($"{feitos - falhas} de {feitos} testes passaram");
@@ -319,20 +319,44 @@ namespace TreinoVaz
             Ver(!Falhas.LerMemoria("estragada", f, _ => throw new FormatException("linha má")) && !Falhas.GravarMemoria("estragada", f, new[] { "" }) && File.ReadAllText(f).Trim() == "9;99", "memória estragada também fica guardada");
         }
 
+        static void AvisosDosScripts()
+        {
+            Falhas.ParaAuditoria();
+            Falhas.DoScript("diretor.txt", new[] { "DIRETOR", "AVISO: não li as contas", "AVISO: outra" });
+            Ver(Falhas.Resumo().Contains("diretor.txt") && Falhas.ParaAuditoria().Single().Contains("não li as contas; outra"), "aviso de um script chega ao painel e à auditoria");
+            Falhas.DoScript("diretor.txt", new[] { "DIRETOR" }); Ver(Falhas.Resumo() == "" || !Falhas.Resumo().Contains("diretor.txt"), "relatório seguinte sem avisos limpa o painel");
+            Falhas.PorAvisar(); Falhas.DoScript("diretor.txt", new string[0], "ERRO no relatório do diretor: x");
+            Ver(Falhas.PorAvisar() == "conta de diretor.txt" && Falhas.ParaAuditoria().Any(x => x.StartsWith("[GRAVE]") && x.Contains("relatório do diretor")), "relatório do diretor parado a meio avisa no ecrã (17/03/2026: só ficava no log)");
+            Falhas.DoScript("diretor.txt", new[] { "DIRETOR" });
+            string f = P("plano.txt"); File.WriteAllLines(f, new[] { "1\t0.5\t10", "2\t0.5\t0", "3\t0.5\t8" });
+            PlanoEvolucao.Ler(f); PlanoEvolucao.Elenco(new long[] { 1, 2, 3 }); bool antes = PlanoEvolucao.Conhecido;
+            using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) PlanoEvolucao.Ler(f);
+            Ver(antes && !PlanoEvolucao.Conhecido && Falhas.Resumo().Contains("plano de evolução"), "plano de evolução preso: diz que não o leu");
+        }
+
+        /// Apanhar o erro e devolver null, 0 ou false sem o dizer é o mesmo que calar: também precisa do motivo.
+        static List<string> Calados(string s)
+        {
+            var mal = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(s, @"\bcatch\b\s*(?:\(\s*[\w.]+\s*(\w+)?\s*\))?\s*(?:when[^{]*)?\{"))
+            {
+                int i = m.Index + m.Length, fundo = 1;
+                while (i < s.Length && fundo > 0) { if (s[i] == '{') fundo++; else if (s[i] == '}') fundo--; i++; }
+                string corpo = s.Substring(m.Index + m.Length, i - m.Index - m.Length), nome = m.Groups[1].Value;
+                if (corpo.Contains("Falhas.") || nome != "" && System.Text.RegularExpressions.Regex.IsMatch(corpo, @"\b" + nome + @"\b")) continue;
+                int fim = s.IndexOf('\n', i); if (!s.Substring(m.Index, (fim < 0 ? s.Length : fim) - m.Index).Contains("// sem aviso: ")) mal.Add((s.Take(m.Index).Count(c => c == '\n') + 1).ToString());
+            }
+            return mal;
+        }
+
         /// Um catch vazio só passa com o motivo escrito na mesma linha: "// sem aviso: ...".
         static void SemErrosCalados([System.Runtime.CompilerServices.CallerFilePath] string aqui = "")
         {
             var fontes = Directory.GetFiles(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(aqui), "..")), "*.cs");
             var mal = new List<string>();
-            foreach (var f in fontes)
-            {
-                string s = File.ReadAllText(f);
-                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(s, @"\bcatch\s*(\([^)]*\))?\s*\{\s*\}"))
-                {
-                    int fim = s.IndexOf('\n', m.Index + m.Length); string linha = s.Substring(m.Index, (fim < 0 ? s.Length : fim) - m.Index);
-                    if (!linha.Contains("// sem aviso: ")) mal.Add($"{Path.GetFileName(f)}:{s.Take(m.Index).Count(c => c == '\n') + 1}");
-                }
-            }
+            foreach (var f in fontes) mal.AddRange(Calados(File.ReadAllText(f)).Select(l => $"{Path.GetFileName(f)}:{l}"));
+            Ver(Calados("try { } catch { return 0; }").Count == 1 && Calados("try { } catch (Exception e) { return null; }").Count == 1 && Calados("try { } catch (IOException) { x.Clear(); }").Count == 1
+                && Calados("try { } catch (Exception e) { Log(e.Message); return 0; }").Count == 0 && Calados("try { } catch { return 0; } // sem aviso: porque sim").Count == 0, "a procura apanha os que devolvem nada ou zero");
             Ver(fontes.Length > 30 && mal.Count == 0, $"nenhum erro calado sem motivo em {fontes.Length} ficheiros: " + string.Join(", ", mal));
         }
 

@@ -47,10 +47,9 @@ internal static class Afinador
 
     public static void Carregar(Config cfg)
     {
-        try
+        Falhas.LerMemoria("afinação do treino", ArqAfinacao, t =>
         {
-            if (!File.Exists(ArqAfinacao)) return;
-            foreach (var l in File.ReadAllLines(ArqAfinacao, Encoding.UTF8))
+            foreach (var l in t)
             {
                 var kv = l.Split('='); if (kv.Length != 2) continue;
                 string k = kv[0].Trim(); if (!double.TryParse(kv[1].Trim(), NumberStyles.Float, C, out var v)) continue;
@@ -67,8 +66,7 @@ internal static class Afinador
                 }
             }
             Plugin.Log.LogInfo($"[Treino] afinação carregada: elogiar≥{cfg.ElogiarAPartir:0.0} criticar≤{cfg.CriticarAte:0.0} dupla cond≥{cfg.CondicaoMinimaDupla} idade≤{cfg.IdadeMaxDupla} promover≥{PromoverNota:0.0}, {PesoFoco.Count} pesos de foco");
-        }
-        catch (Exception e) { Plugin.Log.LogWarning("[Treino] afinação: " + e.Message); }
+        });
     }
 
     public static void Salvar(Config cfg)
@@ -84,7 +82,7 @@ internal static class Afinador
             "PromoverNota=" + PromoverNota.ToString("0.00", C),
         };
         l.AddRange(PesoFoco.Select(kv => $"foco:{kv.Key}=" + kv.Value.ToString("0.000", C)));
-        File.WriteAllLines(ArqAfinacao, l, new UTF8Encoding(false));
+        Falhas.GravarMemoria("afinação do treino", ArqAfinacao, l);
     }
 
     static List<Foto> Ler()

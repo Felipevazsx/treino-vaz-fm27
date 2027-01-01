@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.5")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.35.6")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -388,7 +388,14 @@ public class Painel : MonoBehaviour
         if (!Plugin.EscalarSozinho) return false;
         if (Time.unscaledTime < esperaOnzeAte) return Escalacao.ACalcular || onzeAPor;
         string dia = DateOnly.FromDayNumber(hoje).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
-        if (diaTentado == hoje || diaEscalado == dia || !Escalacao.HaJogo(dia)) return false;
+        if (diaTentado == hoje || diaEscalado == dia) return false;
+        bool? ha = Escalacao.HaJogo(dia);
+        if (ha == false) return false;
+        if (ha == null)      // v1.35.6: não se sabe se há jogo. O treino espera um minuto em vez de passar à frente do onze
+        {
+            if (diaEspera != hoje) { diaEspera = hoje; esperaDiaAte = Time.unscaledTime + 60f; }
+            return Time.unscaledTime < esperaDiaAte;
+        }
         // v1.24.0: em dia de jogo o treino espera pelo onze. Antes, com o jogo a processar, o treino passava à frente e o onze só vinha com a partida já aberta (21/11/2027).
         if ((Partida.Impede() ?? (Escalacao.ACalcular || Contratacoes.ARodar ? "a ler o save" : null)) is string porque)
         {
@@ -975,7 +982,7 @@ public class Painel : MonoBehaviour
         {
             saveVisto = save; Falhas.Tentar("ler o onze guardado", Escalacao.Ler);
             // v1.24.0: deixa o save já lido ao abrir o jogo; se já estiver, sai logo
-            if (save != 0) Contratacoes.Executar(Escalacao.Script, "escalacao-aquecer.txt", (_, e) => Plugin.Log.LogInfo("[Treino] save lido de antemão: " + (e ?? "pronto")));
+            if (save != 0) Contratacoes.Executar(Escalacao.Script, Contratacoes.Aquecer, (_, e) => Plugin.Log.LogInfo("[Treino] save lido de antemão: " + (e ?? "pronto")));
             return;
         }
         if (save != 0 && save == saveVisto) DiretorSemanal(save);

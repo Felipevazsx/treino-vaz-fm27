@@ -60,4 +60,12 @@ cabe = lambda j, tipo: E.jovem_cabe(j, val, liv, ch, quem, tipo)
 assert not cabe(1, 'MÉDIO') and not cabe(1, 'FÁCIL')          # guarda-redes suplente nunca
 assert cabe(3, 'MÉDIO') and not cabe(4, 'MÉDIO') and cabe(4, 'FÁCIL') and cabe(2, 'MÉDIO')
 E.C.fam = _fam
+
+# v1.35.6: a tabela dos clubes encontrada no sítio errado (save de 17/03/2026: só 1 de 47.294 clubes com reputação)
+def leitor(maus): return lambda base, clubes, formato: ([(7000+c, 1) if clubes[0] >= maus else (None, None) for c in clubes], len(clubes), 0)
+c = list(range(40)); E.C.AVISOS.clear()
+assert [x[0] for x in E.C.estados_dos_clubes(leitor(0), None, c, None)[0]] == [7000+x for x in c]
+r = E.C.estados_dos_clubes(leitor(2), None, c, None)[0]; assert len(r) == 40 and r[:2] == [(None, None)]*2 and r[39][0] == 7039 and not E.C.AVISOS
+E.C.estados_dos_clubes(leitor(99), None, c, None); assert len(E.C.AVISOS) == 1, 'tem de avisar quando não consegue'
+E.C.AVISOS.clear()
 print('escalar.py: tudo certo')

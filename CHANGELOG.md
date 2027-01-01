@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.35.6 (01/01/2027)
+
+**O diretor parava e os erros que devolviam nada ou zero passam a ver-se.** No save de 17/03/2026 o leitor encontrou a tabela dos clubes no sítio errado: 47.293 de 47.294 vieram sem reputação e o relatório do diretor parava, só com uma linha no log. Agora recomeça a procura e, se mesmo assim faltar, avisa. Revistos os catch que devolviam null, 0, false ou lista vazia: os perigosos passam por Falhas.cs, os outros têm o motivo escrito e um teste trava os novos. O histórico de evolução deixa de ser apagado depois de uma leitura falhada; sem ligar jogadores a fichas o diretor pára em vez de escrever preços mínimos vazios; se não se sabe se há jogo, o treino espera um minuto. Os avisos dos scripts chegam ao painel. Corrige o alarme falso de escalacao-aquecer.txt da 1.35.5. Provado com dois saves reais; por provar no jogo.
+
 ## 1.35.5 (01/01/2027)
 
 **As falhas de leitura e gravação deixam de ser silenciosas.** Havia 48 erros apanhados e calados. Os que mexem em dados passam agora por Falhas.cs: vão para o log, para o painel enquanto durarem e para a auditoria; os graves avisam no ecrã. Uma memória que existe mas não se conseguiu ler deixa de ser regravada vazia, e a gravação só troca o ficheiro quando o novo está completo. Sem ler os preços mínimos, o plugin não responde a propostas. Os testes repetem 24 leituras reais de partidas e falham se aparecer um catch vazio sem motivo escrito. Os avisos no ecrã estão por provar em jogo. Ideias adaptadas do ECC (affaan-m, MIT).

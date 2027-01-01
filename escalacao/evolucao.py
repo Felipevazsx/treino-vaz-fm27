@@ -11,6 +11,7 @@ REGRAS = {'FORTE': (0, 0, 0), 'MÉDIO': (2, .06, 15), 'FÁCIL': (4, .15, 25)}
 IDADE_MAX, FALTA_MIN = 24, 8
 MARGEM = 15            # o potencial tem de chegar pelo menos a isto abaixo dos nossos 11 melhores: os outros nunca vão jogar aqui
 META = ((18, .15), (21, .30), (24, .45))      # parte dos minutos do jogador mais usado que cada idade precisa
+AVISOS = []            # o que não se conseguiu ler; o escalar.py escreve-os no relatório
 DIAS_PARADO = 90       # sem subir durante isto = o plano não está a render
 
 
@@ -43,16 +44,17 @@ def ler_historico(f, save, hoje):
             for s, dia, uid, ca in csv.reader(h, delimiter=';'):
                 dia = datetime.date.fromisoformat(dia)
                 if s == save and dia < hoje: r.setdefault(int(uid), []).append((dia, int(ca)))
-    except (OSError, ValueError): pass
+    except FileNotFoundError: pass
+    except (OSError, ValueError) as e: AVISOS.append(f'não li o histórico de evolução todo ({e})')
     return r
 
 
 def gravar_historico(f, save, dia, jogadores):
-    """Uma fotografia por dia de save. Tira as deste save com data igual ou posterior."""
+    """Uma fotografia por dia de save. Tira as deste save com data igual ou posterior. Se existir e não se conseguir ler, falha: gravar por cima apagava-o."""
     linhas = []
     try:
         with open(f, encoding='utf-8', newline='') as h: linhas = [x for x in csv.reader(h, delimiter=';') if len(x) == 4 and not (x[0] == save and x[1] >= dia.isoformat())]
-    except OSError: pass
+    except FileNotFoundError: pass
     linhas += [[save, dia.isoformat(), p.uid, p.ability.current] for p in jogadores]
     t = Path(f).with_suffix('.tmp')
     with open(t, 'w', encoding='utf-8', newline='') as h: csv.writer(h, delimiter=';').writerows(linhas)
@@ -62,7 +64,8 @@ def gravar_historico(f, save, dia, jogadores):
 def ordens(f):
     """{ficha: VENDER/EMPRESTAR/TIRAR} do último relatório do diretor."""
     try: return {int(c[0]): c[1] for c in (l.split('\t') for l in Path(f).read_text(encoding='utf-8').splitlines()) if len(c) > 2}
-    except (OSError, ValueError): return {}
+    except FileNotFoundError: return {}
+    except (OSError, ValueError) as e: AVISOS.append(f'não li as ordens do diretor ({e}): quem está para sair pode contar como jogador a evoluir'); return {}
 
 
 def planos(d, historico, ordem):

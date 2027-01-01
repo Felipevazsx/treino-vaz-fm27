@@ -23,7 +23,7 @@ MORAL = {'extremely_poor': 4, 'very_poor': 3, 'poor': 2}
 
 def _jogo(caminho):
     """Os jogos que faltam. Corre num processo à parte (--jogo), ao mesmo tempo que os jogadores: o calendário demora tanto como eles."""
-    import desktop_save_compat; desktop_save_compat.install()
+    import desktop_save_compat; desktop_save_compat.install(); C.reparar_leitor()
     import fmsave
     with fmsave.open(caminho) as s:
         hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
@@ -61,7 +61,7 @@ CACHE = None      # escalacao-cache.pkl: o save já lido. Enquanto o save for o 
 def chave_cache(f):
     """Muda se o save, este script ou o leitor mudarem."""
     e = f.stat(); cod = [Path(__file__), Path(C.__file__), Path(V.__file__), C.FONTE/'desktop_save_compat.py']
-    return ('v2', f.name, e.st_mtime_ns, e.st_size, tuple(x.stat().st_mtime_ns for x in cod if x.is_file()))
+    return ('v3', f.name, e.st_mtime_ns, e.st_size, tuple(x.stat().st_mtime_ns for x in cod if x.is_file()))
 
 
 def guardar(ch, d, j):
@@ -93,13 +93,14 @@ def guardado(ch):
             import desktop_save_compat; desktop_save_compat.install()
             import fmsave.models; _repor_depressa()
             return pickle.load(f)
-    except Exception: return None
+    except Exception: return None      # sem aviso: lê o save outra vez, só demora mais
 
 
 def ler_vivo(f):
     """escalacao-vivo.txt, escrito pelo plugin: (dia, {ficha: (condição, ritmo, lesionado, suspenso, seleção, por inscrever, risco, teste físico, inelegível)}); None = o jogo não respondeu."""
     try: l = Path(f).read_text(encoding='utf-8').splitlines()
-    except OSError: return None
+    except FileNotFoundError: return None
+    except OSError as e: C.avisar(f'não li o estado de hoje ({e}): usei só o save'); return None
     n = lambda x: None if x == '?' else int(x); dia = lambda x: datetime.datetime.strptime(x.strip(), '%d/%m/%Y').date()
     # seleção: None = não está; a data de regresso; date.max = está e não se sabe quando volta
     sel = lambda x: None if x == '0' else dia(x) if '/' in x else datetime.date.max
@@ -171,7 +172,7 @@ def _so_estes(ids):
 
 
 def _jogadores(caminho):
-    import desktop_save_compat; desktop_save_compat.install()
+    import desktop_save_compat; desktop_save_compat.install(); C.reparar_leitor()
     import fmsave
     with fmsave.open(caminho) as s:
         hoje = s.info.game_date; clubes = {c.uid: c for c in s.clubs()}
@@ -204,7 +205,7 @@ def _jogadores(caminho):
         atual = [x for x in s.selections() if x.team_id == eq]
         try:
             reg = s._context.player_records(); ficha = {u: (reg.pindexes[i]+1) | 0x01000000 for u, i in reg.position_by_uid.items()}
-        except Exception: ficha = {}
+        except Exception as e: raise RuntimeError(f'não liguei os jogadores do save aos do jogo ({e})') from e
     return dict(cedidos=cedidos, hoje=hoje, clube=eu.uid, nome=eu.name, eq=eq, todos=todos, meus=meus, minutos=minutos, minutos_fora=minutos_fora, lesao=lesao, recente=recente, tatica=tatica, atual=atual, ficha=ficha, por_clube=por_clube)
 
 
@@ -450,6 +451,9 @@ def main(origem, saida):
     for x in at:
         j = pos.get(x.player_uid); S.append(f"  {rotulo(r['chaves'][x.slot]):<27} {x.player_name}" + (f" | nível {val[x.slot][j]:.0f}" if j is not None else ' | '+r['fora'].get(x.player_uid, 'fora do elenco principal')) + ('' if j is None or j in r['onze'] else '  <- sai'))
     if len(at) == 11 and all(x.player_uid in pos for x in at): S.append(f"  soma {sum(val[x.slot][pos[x.player_uid]] for x in at):.0f}; sugerido {r['total']:.0f}; sem a regra dos jovens {r['livre_v']:.0f}")
+    try: V.gravar_historico(hist, d['save'], dia, [p for p in d['meus'] if p.club_uid == d['clube']])
+    except OSError as e: C.avisar(f'não gravei o histórico de evolução ({e})')
+    S += [f'AVISO: {x}' for x in dict.fromkeys(C.AVISOS+V.AVISOS)]
     saida = Path(saida)
     A = [T[0]]+['\t'.join(map(str, x)) for x in instrucoes(d, r)]
     J = ['/'.join(reversed(x.split('-'))) for x in d.get('datas') or []]      # dias de jogo: o plugin escala sozinho nesses dias
@@ -457,8 +461,6 @@ def main(origem, saida):
                  (saida.with_name('evolucao-prioridade.txt'), [f"{d['ficha'][u]}\t{x['prio']:.3f}\t{x['falta']}" for u, x in d['planos'].items() if u in d['ficha']]),
                  (saida.with_name('evolucao-painel.txt'), [f"{d['hoje']:%d/%m/%Y}"]+V.texto(d['planos'], r['custos'], calendario(d, r)))):
         t = f.with_suffix('.tmp'); t.write_text('\n'.join(l)+'\n', encoding='utf-8'); os.replace(t, f)
-    try: V.gravar_historico(hist, d['save'], dia, [p for p in d['meus'] if p.club_uid == d['clube']])
-    except OSError as e: print('histórico:', e, file=sys.stderr)
     return d, r, B, S
 
 

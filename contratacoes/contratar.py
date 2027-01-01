@@ -20,6 +20,33 @@ BASE = {1: 'GK', 4: 'DR', 8: 'DL', 16: 'DC', 32: 'WBR', 64: 'WBL', 128: 'DM', 25
 NOME = {'GK': 'Goleiro', 'ZAG': 'Zagueiro', 'VOL': 'Volante/meia', 'ATA': 'Atacante'}
 
 
+AVISOS = []      # v1.35.6: o que correu mal sem parar a conta. Vai no fim do relatório como "AVISO: ..." e o plugin mostra-o no painel
+
+
+def avisar(t):
+    if t not in AVISOS: AVISOS.append(t)
+
+
+def estados_dos_clubes(ler, base, clubes, formato, saltos=16):
+    """Reputação de cada clube. O fmsave procura a tabela pelo número do primeiro clube; no save de 17/03/2026 esse número apareceu antes, por acaso,
+    e 47.293 de 47.294 clubes vieram sem reputação e sem erro. Se falta a mais de metade, recomeça sem os primeiros clubes."""
+    tem = lambda r: sum(x[0] is not None for x in r[0])
+    r = ler(base, clubes, formato); k = 0
+    while tem(r) <= len(clubes)/2 and k < min(saltos, len(clubes)-1):
+        k += 1; q = ler(base, clubes[k:], formato)
+        if tem(q) > tem(r): r = ([(None, None)]*k+list(q[0]), q[1], q[2])
+    if tem(r) <= len(clubes)/2: avisar('não li a reputação dos clubes: o filtro de quem aceita vir e a curva de crescimento ficam errados')
+    return r
+
+
+def reparar_leitor():
+    """Chamar depois do desktop_save_compat.install() e antes de abrir o save."""
+    from fmsave.readers import clubs as K
+    if getattr(K, '_treinovaz', False): return
+    ler = K._read_statuses; K._treinovaz = True
+    K._read_statuses = lambda base, clubes, formato: estados_dos_clubes(ler, base, clubes, formato)
+
+
 def posicao(mask):
     return BASE.get(mask & ~0x300000)
 
@@ -30,8 +57,9 @@ LUGARES = None      # escalacao-lugares.txt: posições com e sem bola lidas do 
 def sem_bola_do_jogo(com, brutas):
     """Posição sem bola de cada lugar, tal como o jogo a mostra, ou None. Em 25/12/2026 o índice do save trocava 3 lugares
     (dizia Litherland lateral direito; no jogo era o Beltrán). Só vale se for a mesma tática: mesmas posições com bola e a mesma formação sem bola."""
+    if not LUGARES or not Path(LUGARES).is_file(): return None
     try: L = sorted(tuple(map(int, l.split('\t'))) for l in Path(LUGARES).read_text(encoding='utf-8').splitlines() if l.strip())
-    except Exception: return None
+    except Exception as e: avisar(f'não li as posições sem bola ({e}); uso as do save, que já trocaram lugares'); return None
     sem = [posicao(x[2]) for x in L]
     if [x[0] for x in L] == list(range(11)) and [posicao(x[1]) for x in L] == com and None not in sem and sorted(sem) == sorted(map(str, brutas)): return sem
 
@@ -219,7 +247,7 @@ def escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba, ficha):
 
 def ler(origem):
     import desktop_save_compat
-    desktop_save_compat.install()
+    desktop_save_compat.install(); reparar_leitor()
     import fmsave
     origem = Path(origem)
     if origem.is_dir():
@@ -240,17 +268,17 @@ def ler(origem):
             reg = save._context.player_records()
             ficha = {uid: (reg.pindexes[i]+1) | 0x01000000 for uid, i in reg.position_by_uid.items()}
         except Exception as e:
-            print('fichas:', e)
+            avisar(f'não liguei os jogadores às fichas do jogo ({e}): os cliques na lista não abrem a ficha')
         equipa = eu.teams[0].team_id
         try:
             from fmsave.readers import tactics as _t  # noqa: F401
             taticas = [t for t in save.tactics() if t.team_id == equipa]
         except Exception as e:
-            taticas = []; print('táticas:', e)
+            taticas = []; avisar(f'não li as táticas ({e})')
         try:
             contas = [f for f in save.finances() if f.club_uid == eu.uid][-1]
-        except Exception:
-            contas = None
+        except Exception as e:
+            contas = None; avisar(f'não li as contas do clube ({e}): a verba aparece como zero')
     return dict(hoje=hoje, clubes=clubes, eu=eu, todos=todos, ficha=ficha, taticas=taticas, contas=contas, save=origem.name)
 
 
@@ -346,6 +374,7 @@ def main(origem, saida):
     extra, jovens = promessas(todos, eu, lista, hoje, verba, com_vendas, teto); S += extra
     escreve_topo(saida, dados, jovens, hoje, fim_epoca, verba, ficha)
     saida = Path(saida); tmp = saida.with_suffix('.tmp')
+    S += [f'AVISO: {x}' for x in AVISOS]
     tmp.write_text('\n'.join(S)+'\n', encoding='utf-8'); os.replace(tmp, saida)
     print('\n'.join(S)); return chaves
 

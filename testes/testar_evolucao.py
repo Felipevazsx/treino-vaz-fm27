@@ -44,4 +44,16 @@ with tempfile.TemporaryDirectory() as t:
     assert len(V.ler_historico(f, 'a.fm', D(2028, 1, 1))[20]) == 2
     V.gravar_historico(f, 'a.fm', D(2027, 3, 1), [a]); assert [x[0] for x in V.ler_historico(f, 'a.fm', D(2028, 1, 1))[20]] == [D(2027, 1, 1), D(2027, 3, 1)]
     assert len(V.ler_historico(f, 'b.fm', D(2028, 1, 1))[20]) == 1 and V.ler_historico(Path(t)/'nada', 'a', D(2028, 1, 1)) == {}
+# v1.35.6: um histórico que existe mas não se consegue ler nunca é regravado só com o dia de hoje
+with tempfile.TemporaryDirectory() as t:
+    f = Path(t)/'h.csv'; V.gravar_historico(f, 'a.fm', datetime.date(2027, 1, 1), [a]); antes = f.read_bytes()
+    def preso(x, m='r', **k):
+        if m == 'r': raise PermissionError('preso')
+        return open(x, m, **k)
+    V.open = preso
+    try: V.gravar_historico(f, 'a.fm', datetime.date(2027, 6, 1), [a]); falhou = False
+    except PermissionError: falhou = True
+    V.AVISOS.clear(); vazio = V.ler_historico(f, 'a.fm', datetime.date(2028, 1, 1)); del V.open
+    assert f.read_bytes() == antes and falhou, 'apagou o histórico'
+    assert vazio == {} and len(V.AVISOS) == 1 and V.ordens(Path(t)/'nada') == {} and len(V.AVISOS) == 1
 print('evolucao.py: tudo certo')

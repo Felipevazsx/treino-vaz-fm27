@@ -17,16 +17,16 @@ internal static class PlanoEvolucao
     public static void Ler(string ficheiro)
     {
         falta.Clear(); deste = false;
-        try
+        // sem plano conhecido, a promoção decide-se só pela nota de treino: se foi por falha, tem de se saber
+        bool lido = Falhas.LerMemoria("plano de evolução", ficheiro, t =>
         {
-            if (!File.Exists(ficheiro)) return;
-            foreach (var l in File.ReadAllLines(ficheiro))
+            foreach (var l in t)
             {
                 var c = l.Split('\t');
                 if (c.Length >= 3 && long.TryParse(c[0], out var id) && int.TryParse(c[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var f)) falta[id] = f;
             }
-        }
-        catch (IOException) { falta.Clear(); }
+        });
+        if (!lido) falta.Clear();
     }
 
     /// Chamado com os jogadores de cada equipa lida: três caras conhecidas chegam para saber que o plano é desta carreira.

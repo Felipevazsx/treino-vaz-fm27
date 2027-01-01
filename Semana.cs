@@ -86,15 +86,17 @@ internal static class Semana
     {
         LerTodos(new[] { "Game.CurrentGameDay" }, topo =>
         {
-            try { pronto(DeTexto(Texto(Pegar(topo, "Game.CurrentGameDay")) ?? Pegar(topo, "Game.CurrentGameDay")?.ToString())); }
-            catch { pronto(null); }
+            DateOnly? d = null;
+            Falhas.Tentar("ler a data do jogo", () => d = DeTexto(Texto(Pegar(topo, "Game.CurrentGameDay")) ?? Pegar(topo, "Game.CurrentGameDay")?.ToString()));
+            // v1.35.6: um erro de quem pediu a data passava por "não há data". Continua a receber null para fechar o pedido, mas fica registado
+            if (!Falhas.Tentar("passo a seguir à data do jogo", () => pronto(d)) && d != null) pronto(null);
         });
     }
 
     /// v1.30.0: uma data solta do jogo; null se vier vazia (o jogo usa 1900 para "nenhuma").
     internal static DateOnly? Data(TypedValue v)
     {
-        try { return DeTexto(Texto(v) ?? v?.ToString()) is DateOnly d && d.Year > 1900 ? d : null; } catch { return null; }
+        try { return DeTexto(Texto(v) ?? v?.ToString()) is DateOnly d && d.Year > 1900 ? d : null; } catch { return null; }      // sem aviso: o campo não traz uma data, que é o que null quer dizer
     }
 
     static DateOnly SegundaDe(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
