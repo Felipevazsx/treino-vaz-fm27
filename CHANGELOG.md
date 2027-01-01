@@ -1,5 +1,9 @@
 # Alterações
 
+## 1.37.0 (01/01/2027)
+
+**Dez evoluções: crescimento, mentoria, treinadores e joias.** Previsão por jovem com o que o trava, tirada de dois saves (é estimativa). Quem já pode ter minutos no principal sobe do Sub-20 primeiro. Mentores escolhidos pelo profissionalismo do save. Foco individual pesa o que rendeu a jogadores da mesma idade noutras carreiras. Promessas 180+ ao nosso alcance no topo, com a data em que podem vir, e sem textos do clube antigo. Relatório diz que treinador pôr em cada área, que joias renovar cedo e quando pedir melhorias à direção. Novo registo aprender.txt: anota o formato dos comandos do jogo ainda desconhecidos (chamar de volta, contratar, renovar, treinadores, direção) quando o utilizador os usa; não envia nada.
+
 ## 1.36.1 (01/01/2027)
 
 **O script dos empréstimos faltava na cópia pública.** emprestimos.py e o teste dele não estavam na lista de ficheiros a publicar e o relatório do diretor não corria a partir do repositório. O envio passa a parar se algum script ficar de fora. O plugin é o mesmo da 1.36.0.

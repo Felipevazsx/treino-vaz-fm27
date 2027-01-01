@@ -13,6 +13,48 @@ MARGEM = 15            # o potencial tem de chegar pelo menos a isto abaixo dos 
 META = ((18, .35), (21, .45), (24, .60))      # parte dos minutos do mais usado que cada idade precisa; medido em 01/01/2027: abaixo de 15% não se nota, de 35% para cima rende (ver diretor/emprestimos.py)
 AVISOS = []            # o que não se conseguiu ler; o escalar.py escreve-os no relatório
 DIAS_PARADO = 90       # sem subir durante isto = o plano não está a render
+# v1.37.0: parte do que falta para o potencial que se ganha por mês, (até à idade, sem jogar, a jogar 35% ou mais). Medido entre dois saves com um mês de diferença.
+# A coluna "sem jogar" bateu certo com jogadores seguidos durante 39 meses (17 a 18 anos); a coluna "a jogar" ainda não foi confirmada num prazo longo: é estimativa.
+RITMO = ((18, .0206, .0525), (20, .0101, .0476), (22, .0049, .0230), (24, .0112, .0188))
+PERTO = 5              # a estes pontos do potencial conta como lá chegado
+
+
+def prever(idade, ca, pa, parte, meses):
+    """Habilidade daqui a `meses`, se jogar esta parte (0 a 1) dos minutos de que precisa. Depois dos 24 não há medição: fica parado."""
+    falta = max(0, pa-ca)
+    for m in range(meses):
+        t = next((x for x in RITMO if idade+m/12 < x[0]+1), None)
+        if t: falta *= 1-(t[1]+(t[2]-t[1])*min(1, max(0, parte)))
+    return pa-falta
+
+
+def chega(idade, ca, pa, parte):
+    """Idade em que fica a PERTO pontos do potencial, ou None se não chega até aos 24."""
+    return next((idade+m//12 for m in range(0, max(0, (25-idade)*12)) if pa-prever(idade, ca, pa, parte, m) <= PERTO), None)
+
+
+def atrasa(x):
+    """O que o está a travar, por ordem de peso."""
+    p, r = x['p'], []
+    if x.get('por_inscrever'): r.append('não está inscrito')
+    if x['emprestado'] and not x['outros']: r.append('sem minutos registados lá')      # há ligas que o save não conta
+    elif x['meta'] and x['minutos']+x['outros'] < .8*x['meta']: r.append('poucos minutos')
+    if (p.personality.professionalism or 10) < 12: r.append(f'profissionalismo {p.personality.professionalism}')
+    if x['subiu'] is not None and x['subiu'] <= 0: r.append('treina e não sobe')
+    return r
+
+
+def previsao(x):
+    p = x['p']; parte = min(1, (x['minutos']+x['outros'])/x['meta']) if x['meta'] else 0; ca, pa = p.ability.current, p.ability.potential
+    v = lambda f: round(prever(p.age, ca, pa, f, 12)); i = chega(p.age, ca, pa, parte); j = chega(p.age, ca, pa, 1)
+    fim = f'chega perto do potencial aos {i}' if i else 'a este ritmo não chega ao potencial até aos 24'
+    if j and j != i: fim += f' (a jogar, aos {j})'
+    t = atrasa(x); return f"previsão para daqui a um ano: {v(parte)}"+(f', a jogar {v(1)}' if v(1) > v(parte) else '')+f"; {fim}"+(f" | trava: {', '.join(t)}" if t else '')
+
+
+def pronto(x, custos):
+    """v1.37.0: já pode ter minutos no principal sem prejudicar o jogo (pelo menos contra adversários fáceis)?"""
+    return not x['emprestado'] and not x.get('por_inscrever') and x['ordem'] not in ('VENDER', 'EMPRESTAR') and any(cabe(c, 'FÁCIL') for c in custos or ())
 
 
 def curva(todos):
@@ -127,10 +169,11 @@ def destino(x, custos):
 
 def texto(planos_, custos, calendario):
     """Linhas do painel. Título com # como no relatório do diretor."""
-    L = ['#PLANO DE EVOLUÇÃO', 'Quem tem mais a ganhar com minutos vem primeiro. Habilidade atual / potencial. O save não guarda os minutos do Sub-19.']
+    L = ['#PLANO DE EVOLUÇÃO', 'Quem tem mais a ganhar com minutos vem primeiro. Habilidade atual / potencial. O save não guarda os minutos do Sub-19. A previsão é uma estimativa, não uma promessa.']
     for u, x in sorted(planos_.items(), key=lambda z: (-z[1]['prio'], -z[1]['falta'])):
         p = x['p']; r = 'atrasado para a idade' if x['dif'] < -.05 else 'adiantado para a idade' if x['dif'] > .05 else 'no ritmo da idade'
         s = '' if x['subiu'] is None else f", {x['subiu']:+d} desde {x['desde']:%d/%m/%Y}"
         L.append(f"  {p.name} ({p.age}) {p.ability.current}/{p.ability.potential}{s} | {r} | " + ('' if x['emprestado'] else f"{x['minutos']} min"+(f" +{x['outros']} noutra equipa" if x['outros'] else '')+f" de {x['meta']} | ")+f"{destino(x, custos.get(u))}")
+        L.append('      '+previsao(x))
     if calendario: L += ['#PRÓXIMOS JOGOS']+['  '+c for c in calendario]
     return L

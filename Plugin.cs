@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace TreinoVaz;
 
-[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.36.0")]
+[BepInPlugin("vaz.fm27.treino", "Treino Vaz", "1.37.0")]
 public class Plugin : BasePlugin
 {
     internal static new ManualLogSource Log;
@@ -31,7 +31,7 @@ public class Plugin : BasePlugin
         try { Carreira.EmendarNomes(); } catch (Exception e) { Log.LogWarning("[Treino] nomes das equipas: " + e.Message); }
         if (Cfg.Afinar)
         {
-            Afinador.Carregar(Cfg); Experimentador.Carregar();
+            Afinador.Carregar(Cfg); Experimentador.Carregar(); Afinador.AprenderOutras();
             if (Experimentador.Acertar(hoje, Cfg)) { Afinador.RefazerPesos(); Afinador.Salvar(Cfg); }
         }
         Log.LogInfo($"[Treino] carreira {Carreira.Chave} aberta em {DateOnly.FromDayNumber(hoje):dd/MM/yyyy}");
@@ -82,6 +82,7 @@ public class Plugin : BasePlugin
         Cfg.QuedasParaCritica = Config.Bind("Conversas", "AtributosCaindoParaCritica", 3, "Atributos caindo no relatório para criticar a evolução.").Value;
         afinaveis = Cfg.Afinaveis;
         ClassInjector.RegisterTypeInIl2Cpp<Painel>();
+        Aprendiz.Ligar();
         AddComponent<Painel>();
         Log.LogInfo("[Treino] Treino Vaz carregado. Botão no canto inferior esquerdo (ou F8).");
     }
@@ -726,9 +727,9 @@ public class Painel : MonoBehaviour
                         if (p.FuncaoComBola != null) partes.Add($"com bola {Vazio(j.FuncaoTreino)} → {p.FuncaoComBola} ({p.MotivoFuncao})");
                         if (p.FuncaoSemBola != null) partes.Add($"sem bola {Vazio(j.FuncaoSemBola)} → {p.FuncaoSemBola} ({p.MotivoFuncao})");
                         var (tc, motivoConversa) = Conversa.Decidir(j, Plugin.Cfg);
-                        if (Plugin.Cfg.Promover && !eq.Principal && promovidos < 2 && PlanoEvolucao.Merece(j.PessoaId) && (j.Nota ?? 0) >= Afinador.PromoverNota
+                        if (Plugin.Cfg.Promover && !eq.Principal && PlanoEvolucao.Sobe(j.PessoaId, j.Nota ?? 0, Afinador.PromoverNota, promovidos)
                             && j.ConversasElogio.Count > 0 && !Afinador.JaPromovido(j.PessoaId))
-                        { tc = TipoConversa.TreinarComMaisVelhos; motivoConversa = $"nota de treino {j.Nota:0.00} ≥ {Afinador.PromoverNota:0.0}"; promovidos++; }
+                        { tc = TipoConversa.TreinarComMaisVelhos; motivoConversa = PlanoEvolucao.Pronto(j.PessoaId) ? "já pode ter minutos no principal" : $"nota de treino {j.Nota:0.00} ≥ {Afinador.PromoverNota:0.0}"; promovidos++; }
                         int dConv = MemoriaDias.Desde(j, "conversa");
                         if (tc != TipoConversa.Nenhuma && CicloRegra.ConversaCedo(dConv, Plugin.Cfg.DiasEntreConversas))
                         { motivoConversa = $"conversou há {dConv} dia(s) (mínimo {Plugin.Cfg.DiasEntreConversas}): deixo assentar — queria {Conversa.Nome(tc)}"; tc = TipoConversa.Nenhuma; }

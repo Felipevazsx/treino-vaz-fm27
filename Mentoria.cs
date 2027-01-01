@@ -17,7 +17,7 @@ internal static class Mentoria
 {
     const uint ApagarGrupo = 62u, NovoGrupo = 63u, PorJogadores = 64u, PorNome = 74u, NumeroGrupo = 1835493732u;
     public static int DiasEntreMudancas = 56;
-    const string Regra = "r2";     // muda quando a regra muda: os grupos são reavaliados logo
+    const string Regra = "r3";     // muda quando a regra muda: os grupos são reavaliados logo
     static string ArqEstado => Carreira.Arq("mentoria-estado.txt");
 
     static readonly string[] Boas = { "model", "profission", "perfeccion", "resolut", "determinad", "líder", "lider", "ambicios", "dedicad", "exemplar", "espírito de luta", "equilibrad", "fiável", "fiavel", "carismátic" };
@@ -39,22 +39,21 @@ internal static class Mentoria
         return 1;
     }
 
-    public const int DeterminacaoMinima = 15, NivelMinimo = 2;
-
     public static List<Grupo> Planear(List<Jogador> jogs, HashSet<long> ocupados, List<string> rel)
     {
         var livres = jogs.Where(j => j.PessoaId != 0 && !ocupados.Contains(j.PessoaId)).ToList();
-        int Pont(Jogador j) => Nivel(j.Personalidade) * 10 + j.Determinacao * 2 + j.Lideranca
+        int? Prof(Jogador j) => PlanoEvolucao.Profissionalismo(j.PessoaId);
+        int Pont(Jogador j) => (Prof(j) is int pr ? pr * 4 : Nivel(j.Personalidade) * 10) + j.Determinacao * 2 + j.Lideranca
             + (Tem(j.Hierarquia, new[] { "líder", "lider" }) ? 4 : Tem(j.Hierarquia, new[] { "muito influente" }) ? 3 : Tem(j.Hierarquia, new[] { "influente" }) ? 2 : 0);
-        var mentores = livres.Where(j => j.Idade >= 24 && j.Determinacao >= DeterminacaoMinima && Nivel(j.Personalidade) >= NivelMinimo)
+        var mentores = livres.Where(j => MentoriaRegra.PodeMentor(j.Idade, j.Determinacao, Nivel(j.Personalidade), Prof(j)))
                              .OrderByDescending(Pont).Take(4).ToList();
         var jovens = livres.Where(j => j.Idade <= 21 && !mentores.Contains(j)).OrderByDescending(j => PlanoEvolucao.Falta(j.PessoaId)).ThenByDescending(j => j.Potencial).ThenBy(j => j.Idade).ToList();
-        rel.Add($"  mentoria: {mentores.Count} mentores possíveis (24+ anos, determinação ≥{DeterminacaoMinima}, personalidade boa ou de elite), {jovens.Count} jovens até 21 anos");
+        rel.Add($"  mentoria: {mentores.Count} mentores possíveis (24+ anos, profissionalismo ≥{MentoriaRegra.ProfMentor} e determinação ≥{MentoriaRegra.DetComProf}; sem esse dado, determinação ≥{MentoriaRegra.DetSemProf} e boa personalidade), {jovens.Count} jovens até 21 anos");
         var grupos = mentores.Select(m => new Grupo { Membros = { m } }).ToList();
         foreach (var j in jovens)
         {
             // nunca com um mentor de personalidade pior que a do jovem (a personalidade do jovem puxa para a do mentor)
-            var g = grupos.Where(x => x.Membros.Count < 4 && Nivel(x.Membros[0].Personalidade) >= Nivel(j.Personalidade) && x.Membros[0].Determinacao >= j.Determinacao)
+            var g = grupos.Where(x => x.Membros.Count < 4 && MentoriaRegra.Serve(Prof(x.Membros[0]), x.Membros[0].Determinacao, Nivel(x.Membros[0].Personalidade), Prof(j), j.Determinacao, Nivel(j.Personalidade)))
                           .OrderBy(x => x.Membros.Count).FirstOrDefault();
             if (g != null) g.Membros.Add(j);
             else rel.Add($"  mentoria: {j.Nome} ({j.Idade}, {Vz(j.Personalidade)}, det {j.Determinacao}) sem mentor livre melhor do que ele — fica sem grupo");
@@ -64,7 +63,7 @@ internal static class Mentoria
         {
             var m = gr.Membros[0];
             gr.Nome = $"Vaz {i + 1} - {m.Nome}";
-            gr.Motivo = $"mentor {m.Nome} ({m.Idade}, det {m.Determinacao}, lid {m.Lideranca}, {Vz(m.Personalidade)}, {Vz(m.Hierarquia)}) → " + string.Join(", ", gr.Membros.Skip(1).Select(j => $"{j.Nome} ({j.Idade}, {Vz(j.Personalidade)}, det {j.Determinacao})"));
+            gr.Motivo = $"mentor {m.Nome} ({m.Idade}, prof {Prof(m)?.ToString() ?? "?"}, det {m.Determinacao}, lid {m.Lideranca}, {Vz(m.Personalidade)}, {Vz(m.Hierarquia)}) → " + string.Join(", ", gr.Membros.Skip(1).Select(j => $"{j.Nome} ({j.Idade}, {Vz(j.Personalidade)}, det {j.Determinacao})"));
         }
         if (grupos.Count == 0) rel.Add("  mentoria: nenhum grupo com mentor bom o suficiente — prefiro não ter grupo a ter um mentor mediano");
         return grupos;

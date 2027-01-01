@@ -210,6 +210,22 @@ namespace TreinoVaz
             Ver(AusenciaRegra.PorInscrever(new long?[] { null, 0, 19 }) && !AusenciaRegra.PorInscrever(new long?[] { 32, 1, 5 }) && !AusenciaRegra.PorInscrever(new long?[0]), "quem não está inscrito não joga; idade, suspensão e seleção são outros avisos");
             // v1.30.0: inscrições (folha real da liga a 03/02/2028: 25/25, prazo 02/02, reabre 01/07)
             DateOnly Di(int m, int d) => new(2028, m, d);
+            // v1.37.0: mentores pelo profissionalismo, subida do Sub-20 e focos por idade
+            Ver(MentoriaRegra.PodeMentor(28, 12, 1, 14) && !MentoriaRegra.PodeMentor(28, 19, 3, 9) && !MentoriaRegra.PodeMentor(23, 19, 3, 18), "mentor: conta o profissionalismo, não o texto");
+            Ver(MentoriaRegra.PodeMentor(28, 15, 2, null) && !MentoriaRegra.PodeMentor(28, 14, 3, null), "mentor sem profissionalismo no save: regra antiga");
+            Ver(MentoriaRegra.Serve(16, 14, 1, 12, 15, 2) && !MentoriaRegra.Serve(13, 18, 3, 12, 10, 1) && !MentoriaRegra.Serve(18, 10, 3, 9, 14, 1), "mentor tem de puxar o jovem para cima");
+            File.WriteAllText(P("plano.txt"), "1\t0.5\t30\t1\n2\t0.4\t20\t0\n3\t0.1\t9\n"); File.WriteAllText(P("personalidade.txt"), "1\t16\nestragada\n2\t8\n");
+            PlanoEvolucao.Ler(P("plano.txt")); Ver(PlanoEvolucao.Profissionalismo(1) == null, "profissionalismo de outro elenco não conta");
+            PlanoEvolucao.Elenco(new long[] { 1, 2, 3 });
+            Ver(PlanoEvolucao.Profissionalismo(1) == 16 && PlanoEvolucao.Profissionalismo(3) == null, "profissionalismo lido do save");
+            Ver(PlanoEvolucao.Sobe(1, 0, 7, 2) && !PlanoEvolucao.Sobe(1, 9, 7, 3), "quem já pode jogar sobe sem esperar pela nota, até 3");
+            Ver(PlanoEvolucao.Sobe(2, 7.1, 7, 1) && !PlanoEvolucao.Sobe(2, 6.9, 7, 0) && !PlanoEvolucao.Sobe(3, 9, 7, 2) && !PlanoEvolucao.Sobe(99, 9, 7, 0), "os outros sobem pela nota, até 2 e só com margem");
+            File.WriteAllText(P("plano.txt"), "1\t0.5\t30\n2\t0.4\t20\n3\t0.1\t9\n"); File.Delete(P("personalidade.txt")); PlanoEvolucao.Ler(P("plano.txt")); PlanoEvolucao.Elenco(new long[] { 1, 2, 3 });
+            Ver(!PlanoEvolucao.Pronto(1) && PlanoEvolucao.Profissionalismo(1) == null && PlanoEvolucao.Sobe(1, 7, 7, 0), "ficheiros da versão anterior continuam a servir");
+            string[] Hist(string foco, int ganho, int n, int id0) => Enumerable.Range(id0, n).SelectMany(i => new[] { Foto(100, i, 200, foco: foco), Foto(130, i, 200 + ganho, foco: foco) }).ToArray();
+            var fo = FocoRegra.Aprender(new[] { Hist("Passe", 3, 30, 1).Concat(Hist("Remate", 0, 30, 100)).Concat(Hist("Raro", 9, 5, 200)).Append("estragada;x") });
+            Ver(fo[(1, "Passe")] > 1 && fo[(1, "Passe")] <= 1.15 && fo[(1, "Remate")] < 1 && fo[(1, "Remate")] >= 0.85 && !fo.ContainsKey((1, "Raro")), "foco por idade: puxa pouco e só com 20 casos");
+            Ver(FocoRegra.Aprender(new[] { Hist("Passe", 40, 30, 1) }).Count == 0 && FocoRegra.Aprender(Array.Empty<string[]>()).Count == 0, "saltos de leitura não ensinam nada");
             var va = InscricaoRegra.LerValores(new[] { "1\tGuarda A\t1\t140.5\t0", "2\tGuarda B\t1\t136\t1710", "3\tGuarda C\t1\t110\t0", "4\tMédio D\t0\t112\t113", "5\tAvançado E\t0\t125\t0", "6\tAvançado F\t0\t124\t900", "estragada" });
             InscricaoRegra.Folha Fo(int max, DateOnly? prazo, params long[] q) => new("Liga", true, prazo, Di(7, 1), max, q.ToList(), new() { ("Extracomunitários", "3/3 Máx."), ("Campo", "22/23 Máx.") });
             var falta = new List<(long, string)> { (1, "Guarda A"), (5, "Avançado E") };

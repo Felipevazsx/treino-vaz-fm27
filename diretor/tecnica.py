@@ -42,6 +42,41 @@ def nota(x, c=None):
     p = CARGOS[c][2]; return sum(v(n)*w for n, w in p.items())/sum(p.values())
 
 
+# v1.37.0: área de treino do jogo -> (nome, atributos que contam a dobrar)
+AREAS = {0: ('físico', ('fitness',)), 1: ('goleiros', ('goalkeeping',)), 2: ('defesa, tática', ('defending', 'tactical')), 3: ('defesa, técnica', ('defending', 'technical')), 4: ('posse, tática', ('possession', 'tactical')),
+         5: ('posse, técnica', ('possession', 'technical')), 6: ('ataque, tática', ('attacking', 'tactical')), 7: ('ataque, técnica', ('attacking', 'technical')), 8: ('bolas paradas', ('set_pieces', 'tactical'))}
+TREINAM = ('ASSISTANT_MANAGER', 'COACH', 'GOALKEEPING_COACH', 'FITNESS_COACH', 'SET_PIECE_COACH', 'HEAD_OF_YOUTH_DEVELOPMENT')
+MAX_AREAS = 2          # mais áreas por pessoa cansa-a e baixa a qualidade de todas
+
+
+def nota_area(x, k):
+    """Conta minha, para comparar: o que a área pede vale o dobro de determinação, motivação e gestão de pessoas."""
+    a = x.attributes; v = lambda n: getattr(a, n) or 0; p = AREAS[k][1]
+    return (2*sum(v(n) for n in p)/len(p)+(v('determination')+v('motivating')+v('people_management'))/3)/3
+
+
+def distribuir(pessoas):
+    """{área: pessoa}: a melhor soma de notas com no máximo MAX_AREAS por pessoa."""
+    from desktop_ideal_squad import assign
+    lug = [x for x in pessoas for _ in range(MAX_AREAS)]
+    if len(lug) < len(AREAS): return {}
+    return {k: lug[i] for k, i in zip(AREAS, assign([[nota_area(x, k) for x in lug] for k in AREAS]))}
+
+
+def areas(staff, treinos, eu):
+    t = next((t for t in treinos if t.team_slot == 0), None)
+    if t is None: return []
+    de = {c.staff_uid: [z.raw for z in c.categories] for c in t.coach_assignments or ()}
+    meus = {x.uid: x for x in staff if x.uid in de}
+    bons = [x for x in meus.values() if not x.is_human_manager and x.attributes and cargo(x) in TREINAM]
+    L = [f"  {x.name} está em {len(de[u])} áreas: deixar no máximo {MAX_AREAS}" for u, x in meus.items() if len(de[u]) > MAX_AREAS]
+    for k, x in distribuir(bons).items():
+        hoje = [meus[u] for u, c in de.items() if k in c and u in meus]
+        if x in hoje: continue
+        L.append(f"  {AREAS[k][0].capitalize()}: pôr {x.name} (nota {nota_area(x, k):.0f})"+(', hoje está '+' e '.join(h.name+('' if h.is_human_manager or not h.attributes else f' ({nota_area(h, k):.0f})') for h in hoje) if hoje else ', hoje não está ninguém'))
+    return L or ['  já estão todos onde rendem mais']
+
+
 def area(x):
     n = {'attacking': 'ataque', 'defending': 'defesa', 'possession': 'posse', 'technical': 'técnica', 'tactical': 'tática'}
     return ', '.join(n[k] for k in sorted(TREINO, key=lambda k: -(getattr(x.attributes, k) or 0))[:2])

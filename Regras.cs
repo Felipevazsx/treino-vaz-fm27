@@ -168,7 +168,7 @@ internal static class Regras
                     soma += peso * Math.Max(0, 20 - a.Valor);
                 }
                 double aprendido = Afinador.PesoFoco.TryGetValue(f.Nome, out var w) ? w : 1.0;   // focos que rendem mais neste save
-                return soma / f.Atributos.Length * aprendido;
+                return soma / f.Atributos.Length * aprendido * FocoRegra.Peso(j.Idade, f.Nome);      // e os que renderam mais na idade dele
             }
             var melhor = j.Focos.Select(f => (f, n: Nota(f))).OrderByDescending(x => x.n).First();
             var atual = j.Focos.FirstOrDefault(f => Igual(f.Nome, j.FocoAtual));

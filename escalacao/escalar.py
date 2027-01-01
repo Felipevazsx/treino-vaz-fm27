@@ -458,7 +458,8 @@ def main(origem, saida):
     A = [T[0]]+['\t'.join(map(str, x)) for x in instrucoes(d, r)]
     J = ['/'.join(reversed(x.split('-'))) for x in d.get('datas') or []]      # dias de jogo: o plugin escala sozinho nesses dias
     for f, l in ((saida.with_name('inscricao-valor.txt'), valores(d, r)), (saida.with_name('substituicoes.txt'), lugares(d, r)), (saida.with_name('escalacao-datas.txt'), J), (saida.with_name('escalacao-habituais.txt'), [str(x) for x in habituais(d)]), (saida, S), (saida.with_name('escalacao-adversario.txt'), A), (saida.with_name('escalacao-painel.txt'), T),
-                 (saida.with_name('evolucao-prioridade.txt'), [f"{d['ficha'][u]}\t{x['prio']:.3f}\t{x['falta']}" for u, x in d['planos'].items() if u in d['ficha']]),
+                 (saida.with_name('evolucao-prioridade.txt'), [f"{d['ficha'][u]}\t{x['prio']:.3f}\t{x['falta']}\t{int(V.pronto(x, r['custos'].get(u)))}" for u, x in d['planos'].items() if u in d['ficha']]),
+                 (saida.with_name('personalidade.txt'), [f"{d['ficha'][p.uid]}\t{p.personality.professionalism}" for p in d['meus'] if p.uid in d['ficha'] and p.personality and p.personality.professionalism]),
                  (saida.with_name('evolucao-painel.txt'), [f"{d['hoje']:%d/%m/%Y}"]+V.texto(d['planos'], r['custos'], calendario(d, r)))):
         t = f.with_suffix('.tmp'); t.write_text('\n'.join(l)+'\n', encoding='utf-8'); os.replace(t, f)
     return d, r, B, S

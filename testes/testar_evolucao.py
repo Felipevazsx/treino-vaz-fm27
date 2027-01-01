@@ -57,3 +57,13 @@ with tempfile.TemporaryDirectory() as t:
     assert f.read_bytes() == antes and falhou, 'apagou o histórico'
     assert vazio == {} and len(V.AVISOS) == 1 and V.ordens(Path(t)/'nada') == {} and len(V.AVISOS) == 1
 print('evolucao.py: tudo certo')
+
+# v1.37.0: previsão e quem já pode subir
+assert V.prever(17, 100, 150, 0, 0) == 100 and 100 < V.prever(17, 100, 150, 0, 12) < V.prever(17, 100, 150, 1, 12) < 150
+assert V.prever(25, 100, 150, 1, 24) == 100 and V.chega(24, 100, 150, 1) is None and V.chega(20, 146, 150, 0) == 20 and V.chega(25, 100, 150, 1) is None
+assert V.chega(16, 110, 140, 1) < 25 and V.chega(18, 100, 150, 0) is None
+xs = dict(p=J(30, 110, 150, 19, personality=N(professionalism=8)), minutos=0, outros=0, meta=900, subiu=-1, desde=None, emprestado=False, ordem=None)
+assert V.atrasa(xs) == ['poucos minutos', 'profissionalismo 8', 'treina e não sobe'] and 'trava: poucos minutos' in V.previsao(xs) and 'a jogar' in V.previsao(xs)
+assert V.atrasa({**xs, 'emprestado': True})[0] == 'sem minutos registados lá'
+assert V.pronto(xs, [(.1, 20)]) and not V.pronto(xs, [(.1, 40)]) and not V.pronto(xs, None) and not V.pronto({**xs, 'ordem': 'EMPRESTAR'}, [(0, 0)]) and not V.pronto({**xs, 'por_inscrever': True}, [(0, 0)])
+print('previsão: tudo certo')

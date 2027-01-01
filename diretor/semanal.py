@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent/'contratacoes'))
 import contratar as C
 import tecnica, emprestimos as E
 TAXA = 6.97
+JOIA_MESES = 30        # v1.37.0: um jovem de potencial renova-se dois anos e meio antes; quanto mais cresce, mais caro fica
 SALARIO_MAX, MARGEM_REP, IDADE_MAX = 60000, 250, 27      # salário (libras/semana), reputação acima da do clube e idade: quem tem até 27 ainda se revende sem perder dinheiro
 
 
@@ -27,6 +28,13 @@ def minimo(p, s, titular, futuro, aperto=False):
     if titular and not (aperto and s == 'NA LISTA'): pct = max(pct, 110)
     if p.name in PISO: pct = max(150, round(115*PISO[p.name]/v)+1) if v else 999      # folga: o valor ao vivo no jogo pode ser mais baixo do que o do save
     return pct, s == 'EMPRESTAR'
+
+
+def pedido(saldo, ritmo):
+    """Centro de treinos e formação. O save não diz o nível atual deles, só o dinheiro: pedir com a conta negativa costuma dar um não."""
+    if (saldo or 0) < 0: return f'ainda não: conta em {reais(saldo)}. Quando ficar positiva, pedir o centro de treinos e depois a formação'
+    if ritmo is not None and ritmo < 0: return f'ainda não: o clube perde {reais(-ritmo)} num mês normal'
+    return 'pode pedir: primeiro melhorar o centro de treinos, depois as instalações dos jovens'
 
 
 def reais(v):
@@ -50,6 +58,8 @@ def ler(origem):
         except Exception as e: raise RuntimeError(f'não liguei os jogadores do save aos do jogo ({e}); sem isso os preços mínimos saíam vazios') from e
         d['clube_ficha'] = {u: i | 0x03000000 for i, u in s._context.club_index().uid_by_club_index.items()}      # visto em duas carreiras: 175 -> 50331823, 5456 -> 50337104
         d['clubes'] = cl; d['staff'] = list(s.staff()); d['livres'] = [x for x in s.staff_candidates() if str(x.employment) == 'free_agent']; d['lesoes'] = list(s.injuries()); d['min'] = {}
+        try: d['treinos'] = [t for t in s.training() if t.club_uid == eu.uid]
+        except Exception as e: d['treinos'] = []; C.avisar(f'não li quem treina cada área ({e})')
         for e in s.player_season_stats():
             k = str(e.kind.label if hasattr(e.kind, 'label') else e.kind).split('.')[-1]
             if k == 'overall': d['min'][e.player_uid] = (e.minutes or 0, e.average_rating)
@@ -164,7 +174,7 @@ def main(origem, saida):
             if p.uid not in tit and ganho > .08: s = 'OUVIR'; G[s].append((val, f"{p.name} ({p.age}): só acima de {reais(val*1.25)}; não está no melhor onze"))
         if do_clube and not fora(p) and (s == 'VENDER' or p.name in PISO): ordens.append((p, 'TIRAR' if p.name in PISO else s))      # quem tem piso nunca vai para a lista: estar lá baixa o preço
         if do_clube: M.append((p, *minimo(p, s, p.uid in tit or mn >= .35*ref > 0, futuro, bool(ritmo and ritmo < 0 and f.balance < 0))))
-        if do_clube and not fora(p) and meses is not None and meses <= 14 and s not in ('VENDER', 'NA LISTA') and (p.uid in tit or futuro or lugar <= 2*vagas): G['RENOVAR'].append((perda*1000+p.ability.current, f"{p.name} ({p.age}): contrato acaba em {c.end:%m/%Y}" + (', é do melhor onze' if p.uid in tit else '')))
+        if do_clube and not fora(p) and meses is not None and (meses <= 14 or meses <= JOIA_MESES and pot >= chao+10 and (p.age or 99) <= 22) and s not in ('VENDER', 'NA LISTA') and (p.uid in tit or futuro or lugar <= 2*vagas): G['RENOVAR'].append(((1e6 if pot >= chao+10 and (p.age or 99) <= 22 else 0)-meses+perda*1000+p.ability.current, f"{p.name} ({p.age}): contrato acaba em {c.end:%m/%Y}" + (f', joia {p.ability.current}/{pot}, renovar já enquanto é barato' if pot >= chao+10 and (p.age or 99) <= 22 else '') + (', é do melhor onze' if p.uid in tit else '')))
         if p.uid in tit and do_clube and mn < 300 and hoje.month in (10, 11, 12, 1, 2, 3, 4): G['USAR'].append((perda, f"{p.name}: está no melhor onze e só tem {mn} minutos"))
         a = ant.get('ca', {}).get(str(p.uid)); dif = f" ({p.ability.current-a:+d})" if a and a != p.ability.current else ''
         tudo.append(f"  {p.name} ({p.age}) | {p.ability.current}{dif}/{pot or '?'}, em 3 anos {f3} | {'TITULAR ' if p.uid in tit else ''}{f'{g} nível {ops[0][0]:.0f}, {lugar}º para {vagas}' if g else 'sem lugar na tática'} | {mn} min{f', nota {nota:.2f}' if nota else ''} | {reais(val)} | {f'contrato {c.end:%m/%Y}' if c and c.end else 'sem data'} | sair custa {perda:.3f} xG/jogo | {s}")
@@ -194,6 +204,8 @@ def main(origem, saida):
         completo += [f'{t}: {reais(v)}, +{gan:.3f} xG/jogo']+[f"  {p.name} ({p.age}, {p.club_short_name or p.club_name or 'sem clube'}) {p.ability.current}/{p.ability.potential}, {g} no lugar de {q.name}, R${pr:.0f}M, +{x:.3f} xG, salário {reais(p.contract.wage) if p.contract else '-'}/semana, até {p.contract.end if p.contract else '-'}" for p, g, q, x, pr in L]
     tr, ren, tec = tecnica.analisar(d['staff'], d['livres'], d['clubes'], eu, hoje, reais, TAXA)
     T.append('#EQUIPA TÉCNICA'); T.append('TROCAS QUE MAIS MELHORAM (nota de 0 a 100 no cargo)'); T += tr or ['  ninguém a trocar']; T += ['  Renovar: '+x for x in ren[:3]]
+    T.append('TREINADORES POR ÁREA (time principal)'); T += tecnica.areas(d['staff'], d['treinos'], eu) or ['  não consegui ler']
+    T.append('PEDIR À DIREÇÃO'); T.append('  '+pedido(f.balance, ritmo))
     A = [x for _, x in G['USAR'][:3]]      # treinador adjunto
     triste = [p for p in P.el if str(p.morale) in ('extremely_poor', 'very_poor', 'poor', 'quite_poor', 'really_poor') and not na_lista(p) and d['min'].get(p.uid, (0,))[0] >= .2*ref]
     if triste: A.append('Moral baixa, falar com: '+', '.join(p.name for p in sorted(triste, key=lambda p: -p.ability.current)[:5]))

@@ -190,7 +190,7 @@ def promessas(todos, eu, lista, hoje, verba, com_vendas, teto):
         q = p.personality; c = clausula(p); d = aos18(p)
         dono = p.loan_parent_club_name if p.on_loan else p.club_short_name or p.club_name or 'sem clube'
         preco = 'livre' if p.club_uid is None else dinheiro(p.transfer_value) if p.transfer_value_state.value == 'ok' else 'sem preço'
-        idade18 = '' if d <= hoje else ' | clube espanhol' if p.club_nation_id == eu.nation_id else f' | faz 18 em {d:%m/%Y}'
+        idade18 = '' if d <= hoje else ' | clube do nosso país, pode vir já' if p.club_nation_id == eu.nation_id else f' | faz 18 em {d:%m/%Y}'
         return (f"   {p.name} ({p.age}, {dono}) CA {p.ability.current} -> {p.ability.potential} | {pos(p) or 'fora da tática'} | {preco}"
                 + (f" (cláusula {dinheiro(c[0])})" if c else '')+f" | sal. {dinheiro(p.contract.wage) if p.contract and p.contract.wage else '?'}"
                 f" | prof {q.professionalism if q else '?'} det {p.attributes.determination}{idade18}")
@@ -205,13 +205,19 @@ def promessas(todos, eu, lista, hoje, verba, com_vendas, teto):
                     ('OS MAIORES DO MUNDO (para saberes quem são)', sorted(fora, key=lambda p: -p.ability.potential), 12),
                     ('JÁ SÃO TEUS - não vender', sorted((p for p in todos if joia(p) and p.club_uid == eu.uid), key=lambda p: -p.ability.potential), 8)):
         S.append(t+':'); S += [linha(p) for p in L[:n]] or ['   ninguém']
-    S += ['Menor de 18 de outro país: em regra só chega aos 18 (dentro da UE pode ser aos 16). O jogo mostra a data na proposta.',
+    S += ['Menor de 18 de outro país: em regra só chega aos 18 (entre clubes da UE pode ser aos 16). O jogo mostra a data na proposta.',
           'Potencial é teto, não garantia: precisa de jogar, treinar e ter profissionalismo alto.']
     cabe = [p for p in util if custo(p) <= verba]
-    # no topo primeiro quem pode vir já: maior de 18 ou de clube espanhol
+    # no topo primeiro quem pode vir já: maior de 18 ou de clube do nosso país
     ja = lambda p: aos18(p) <= hoje or p.club_nation_id == eu.nation_id
     escolha = sorted(cabe, key=lambda p: not ja(p))[:5]+sorted((p for p in util if verba < custo(p) <= com_vendas), key=lambda p: not ja(p))[:1]+[p for p in util if verba < custo(p) <= com_vendas and not ja(p)][:2]
-    topo = [(p, pos(p), '' if ja(p) else f'só aos 18 ({aos18(p):%m/%Y}) se for de fora da UE') for p in escolha]
+    # v1.37.0: 180+ que se conseguem pagar entram sempre, mesmo sem lugar na tática de hoje; quem chega mais cedo vem primeiro
+    estrelas = sorted((p for p in fora if p.ability.potential >= 180 and custo(p) is not None and custo(p) <= com_vendas and p.reputation.current <= eu.reputation+400 and (not p.contract or (p.contract.wage or 0) <= teto)),
+                      key=lambda p: (custo(p) > verba, max(aos18(p), hoje) if not ja(p) else hoje, -p.ability.potential))[:4]
+    i = next(i for i, l in enumerate(S) if l.startswith('CABE NA VERBA'))
+    S[i:i] = ['POTENCIAL 180+ AO NOSSO ALCANCE (o preço é estimado, o clube pode pedir mais):']+([linha(p) for p in estrelas] or ['   ninguém'])
+    escolha = estrelas+[p for p in escolha if p not in estrelas]
+    topo = [(p, pos(p) or 'fora da tática', '' if ja(p) else f'só pode vir aos 18 ({aos18(p):%m/%Y}): combinar já'+(', ou aos 16 entre clubes da UE' if eu.nation_id == 170 else '')) for p in escolha]
     return S, topo
 
 

@@ -38,11 +38,25 @@ internal static class Afinador
     public static bool FotoBoa(string linha) { var c = linha.Split(';'); return c.Length >= 12 && c[2].Trim() is not ("" or "?") && int.TryParse(c[6], out var s) && s > 0; }
 
     /// Volta ao ponto de partida (a chamar antes de Carregar, ao mudar de carreira).
-    public static void Esquecer() { promovidos = null; PromoverNota = PromoverPadrao; PesoFoco.Clear(); Semana.MaxTaticas = 2; }
+    public static void Esquecer() { FocoRegra.Pesos = new(); promovidos = null; PromoverNota = PromoverPadrao; PesoFoco.Clear(); Semana.MaxTaticas = 2; }
 
     // parâmetros aprendidos
     const double PromoverPadrao = 8.3;
     public static double PromoverNota = PromoverPadrao;
+    /// v1.37.0: o que rendeu a jogadores da mesma idade nas outras carreiras guardadas.
+    public static void AprenderOutras()
+    {
+        string raiz = Path.GetDirectoryName(Pasta.TrimEnd(Path.DirectorySeparatorChar)) ?? "";
+        var l = new List<string[]>();
+        foreach (var d in Directory.Exists(raiz) ? Directory.GetDirectories(raiz) : Array.Empty<string>())
+        {
+            if (string.Equals(Path.GetFileName(d), Path.GetFileName(Pasta.TrimEnd(Path.DirectorySeparatorChar)), StringComparison.OrdinalIgnoreCase)) continue;
+            Falhas.LerMemoria("o que rendeu noutra carreira", Path.Combine(d, "evolucao.csv"), t => l.Add(t.ToArray()));
+        }
+        FocoRegra.Pesos = FocoRegra.Aprender(l);
+        Plugin.Log.LogInfo($"[Treino] focos por idade aprendidos noutras carreiras: {FocoRegra.Pesos.Count}");
+    }
+
     public static readonly Dictionary<string, double> PesoFoco = new(StringComparer.OrdinalIgnoreCase);
 
     public static void Carregar(Config cfg)
